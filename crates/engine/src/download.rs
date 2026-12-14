@@ -70,16 +70,30 @@ pub struct PayloadGrant {
 }
 
 impl PayloadGrant {
-    pub fn reserve(spent: Arc<std::sync::atomic::AtomicU64>, limit: u64, wanted: u64,
-        persist: Option<Box<dyn Fn(u64) -> std::io::Result<()> + Send + Sync>>) -> Option<Self> {
+    pub fn reserve(
+        spent: Arc<std::sync::atomic::AtomicU64>,
+        limit: u64,
+        wanted: u64,
+        persist: Option<Box<dyn Fn(u64) -> std::io::Result<()> + Send + Sync>>,
+    ) -> Option<Self> {
         let remaining = reserve_payload(&spent, limit, wanted, 0);
-        (remaining > 0).then(|| Self { spent, remaining, persist })
+        (remaining > 0).then(|| Self {
+            spent,
+            remaining,
+            persist,
+        })
     }
 
     pub fn accept(&mut self, bytes: u64) -> std::io::Result<()> {
-        let left = self.remaining.checked_sub(bytes)
+        let left = self
+            .remaining
+            .checked_sub(bytes)
             .ok_or_else(|| std::io::Error::other("Range exceeded payload allowance"))?;
-        if bytes > 0 && let Some(write) = &self.persist { write(bytes)?; }
+        if bytes > 0
+            && let Some(write) = &self.persist
+        {
+            write(bytes)?;
+        }
         self.remaining = left;
         Ok(())
     }
@@ -91,34 +105,53 @@ impl Drop for PayloadGrant {
     }
 }
 
-pub type CalendarGrant = fn(&str,u64,u64) -> Option<PayloadGrant>;
+pub type CalendarGrant = fn(&str, u64, u64) -> Option<PayloadGrant>;
 
 #[test]
 fn partial_and_failed_ranges_return_unused_allowance() {
     let spent = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let mut first = PayloadGrant::reserve(spent.clone(),100,80,None).unwrap();
-    let second = PayloadGrant::reserve(spent.clone(),100,80,None).unwrap();
-    assert_eq!(second.remaining,20);
+    let mut first = PayloadGrant::reserve(spent.clone(), 100, 80, None).unwrap();
+    let second = PayloadGrant::reserve(spent.clone(), 100, 80, None).unwrap();
+    assert_eq!(second.remaining, 20);
     first.accept(30).unwrap();
     drop(first);
     drop(second);
-    assert_eq!(spent.load(Ordering::Relaxed),30);
-    assert_eq!(PayloadGrant::reserve(spent,100,100,None).unwrap().remaining,70);
+    assert_eq!(spent.load(Ordering::Relaxed), 30);
+    assert_eq!(
+        PayloadGrant::reserve(spent, 100, 100, None)
+            .unwrap()
+            .remaining,
+        70
+    );
 }
 
-fn reserve_payload(spent:&std::sync::atomic::AtomicU64, limit:u64, wanted:u64, overlap:u64)->u64 {
-    let grant=|old:u64| limit.saturating_sub(old).min(wanted);
-    spent.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|old| {
-        let n=grant(old);
-        (n>overlap).then_some(old+n)
-    }).map(grant).unwrap_or(0)
+fn reserve_payload(
+    spent: &std::sync::atomic::AtomicU64,
+    limit: u64,
+    wanted: u64,
+    overlap: u64,
+) -> u64 {
+    let grant = |old: u64| limit.saturating_sub(old).min(wanted);
+    spent
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
+            let n = grant(old);
+            (n > overlap).then_some(old + n)
+        })
+        .map(grant)
+        .unwrap_or(0)
 }
 #[test]
-fn concurrent_budget(){
-    let spent=std::sync::atomic::AtomicU64::new(0);
-    std::thread::scope(|s|{for _ in 0..16{s.spawn(||{reserve_payload(&spent,100,30,0);});}});
-    assert_eq!(spent.load(Ordering::Relaxed),100);
-    assert_eq!(reserve_payload(&spent,100,1,0),0);
+fn concurrent_budget() {
+    let spent = std::sync::atomic::AtomicU64::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..16 {
+            s.spawn(|| {
+                reserve_payload(&spent, 100, 30, 0);
+            });
+        }
+    });
+    assert_eq!(spent.load(Ordering::Relaxed), 100);
+    assert_eq!(reserve_payload(&spent, 100, 1, 0), 0);
 }
 /// The most connections once the user allows more than `MAX_CONNECTIONS` (issue #12); the
 /// engine never opens more, whatever it is given.
@@ -163,8 +196,8 @@ pub struct Options {
     /// Optional second bound route for direct HTTP range requests.
     pub extra_routes: Vec<crate::net::Route>,
     /// Newly claimed segmented payload bytes by primary and secondary route.
-    pub calendar_reserves:Vec<Option<CalendarGrant>>,
-    pub budgets: Vec<Option<(Arc<std::sync::atomic::AtomicU64>,u64)>>,
+    pub calendar_reserves: Vec<Option<CalendarGrant>>,
+    pub budgets: Vec<Option<(Arc<std::sync::atomic::AtomicU64>, u64)>>,
     pub route_bytes: Option<Arc<[std::sync::atomic::AtomicU64]>>,
     /// A service account that unlocks this download's link first (#44, `crate::unlock`): asked
     /// before the first request and when the direct link dies. Not in the resume state (like
@@ -287,7 +320,9 @@ impl Default for Options {
             dns: Default::default(),
             route: Default::default(),
             extra_routes: Vec::new(),
-            calendar_reserves:Vec::new(),budgets:Vec::new(),route_bytes: None,
+            calendar_reserves: Vec::new(),
+            budgets: Vec::new(),
+            route_bytes: None,
             unlocker: None,
             proxy: Proxy::None,
             global: None,
@@ -847,7 +882,11 @@ pub struct KeptAnswer {
 
 impl KeptAnswer {
     pub fn is_page(&self) -> bool {
-        is_web_page(self.resp.headers()) && !self.resp.headers().contains_key(header::CONTENT_DISPOSITION)
+        is_web_page(self.resp.headers())
+            && !self
+                .resp
+                .headers()
+                .contains_key(header::CONTENT_DISPOSITION)
     }
 }
 
@@ -1217,7 +1256,7 @@ impl Shared {
                 .segments()
                 .iter()
                 .map(|g| SegmentView {
-                    worker:g.worker,
+                    worker: g.worker,
                     start: g.start,
                     cursor: g.cursor,
                     end: g.end,
@@ -1445,14 +1484,17 @@ fn extra_clients(
     {
         return Ok(Vec::new());
     }
-    opts.extra_routes.iter().map(|route| {
-        let mut lane = opts.clone();
-        lane.route = route.clone();
-        // Limit idle time on secondary connections, not total transfer duration.
-        lane.connect_timeout = lane.connect_timeout.min(Duration::from_secs(3));
-        lane.read_timeout = lane.read_timeout.min(Duration::from_secs(3));
-        client(&lane, url, as_get, seen)
-    }).collect()
+    opts.extra_routes
+        .iter()
+        .map(|route| {
+            let mut lane = opts.clone();
+            lane.route = route.clone();
+            // Limit idle time on secondary connections, not total transfer duration.
+            lane.connect_timeout = lane.connect_timeout.min(Duration::from_secs(3));
+            lane.read_timeout = lane.read_timeout.min(Duration::from_secs(3));
+            client(&lane, url, as_get, seen)
+        })
+        .collect()
 }
 
 fn client(
@@ -2592,9 +2634,12 @@ async fn get(
         headers = scoped_headers(&headers, &url, &from);
         // A site's page, without a file name, where its file was expected: the site talking
         // (a page it changed, a wall), never the file.
-        if hosted && is_web_page(resp.headers())
-            && (!sites::hosted_page(&from) || resp.status() != StatusCode::OK
-                || resp.headers().contains_key(header::CONTENT_DISPOSITION)) {
+        if hosted
+            && is_web_page(resp.headers())
+            && (!sites::hosted_page(&from)
+                || resp.status() != StatusCode::OK
+                || resp.headers().contains_key(header::CONTENT_DISPOSITION))
+        {
             return Err(Error::GotWebPage);
         }
         let site_page = post.is_none()
@@ -2957,7 +3002,9 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
             };
         }
         let whole = first.is_some();
-        let lane = if whole { 0 } else {
+        let lane = if whole {
+            0
+        } else {
             (id as usize + failures as usize) % (1 + ctx.extra_clients.len())
         };
         // Re-fetch the last few bytes already on disk and compare them before going on.
@@ -2966,16 +3013,32 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
         } else {
             a.written.min(ctx.opts.verify_overlap)
         };
-        let mut lane = ctx.shared.stalled.lock().unwrap()
+        let mut lane = ctx
+            .shared
+            .stalled
+            .lock()
+            .unwrap()
             .choose(lane, std::time::Instant::now());
-        let mut to=a.to;
+        let mut to = a.to;
         let mut grant = None;
-        if lane > 0 && let Some(Some((spent,limit))) = ctx.opts.budgets.get(lane) {
-            let wanted = (to-a.from).min(1024*1024);
+        if lane > 0
+            && let Some(Some((spent, limit))) = ctx.opts.budgets.get(lane)
+        {
+            let wanted = (to - a.from).min(1024 * 1024);
             grant = if let Some(reserve) = ctx.opts.calendar_reserves.get(lane).copied().flatten() {
-                reserve(ctx.opts.extra_routes[lane-1].label().unwrap_or_default(),*limit,wanted)
-            } else { PayloadGrant::reserve(spent.clone(),*limit,wanted,None) };
-            if let Some(g) = &grant { to=a.from+g.remaining; } else { lane=0; }
+                reserve(
+                    ctx.opts.extra_routes[lane - 1].label().unwrap_or_default(),
+                    *limit,
+                    wanted,
+                )
+            } else {
+                PayloadGrant::reserve(spent.clone(), *limit, wanted, None)
+            };
+            if let Some(g) = &grant {
+                to = a.from + g.remaining;
+            } else {
+                lane = 0;
+            }
         }
         let result = match first.take() {
             Some(body) if a.from == 0 => Ok(body),
@@ -2992,7 +3055,20 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
             }
         };
         let result = match result {
-            Ok(body) => receive(&ctx, id, body, a.from, to, overlap, whole, lane, grant.as_mut()).await,
+            Ok(body) => {
+                receive(
+                    &ctx,
+                    id,
+                    body,
+                    a.from,
+                    to,
+                    overlap,
+                    whole,
+                    lane,
+                    grant.as_mut(),
+                )
+                .await
+            }
             Err(e) => Err(e),
         };
         drop(grant);
@@ -3023,9 +3099,17 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
                     return Err(e);
                 }
                 if lane > 0 && matches!(&e, Error::Http(h) if h.is_timeout() || h.is_connect()) {
-                    ctx.shared.stalled.lock().unwrap().pause(lane, std::time::Instant::now());
-                    ctx.shared.event(format!("{} unavailable. Reassigning range (15 s cooldown)",
-                        ctx.opts.extra_routes[lane - 1].label().unwrap_or("Secondary connection")));
+                    ctx.shared
+                        .stalled
+                        .lock()
+                        .unwrap()
+                        .pause(lane, std::time::Instant::now());
+                    ctx.shared.event(format!(
+                        "{} unavailable. Reassigning range (15 s cooldown)",
+                        ctx.opts.extra_routes[lane - 1]
+                            .label()
+                            .unwrap_or("Secondary connection")
+                    ));
                     // Reacquire through the planner to preserve overlap checks and budgets.
                     continue;
                 }
@@ -3241,7 +3325,7 @@ fn header_str(h: &HeaderMap, name: header::HeaderName) -> Option<&str> {
 /// A site's bot check turning the request away (#376), as Cloudflare marks it.
 fn is_bot_check(_status: StatusCode, h: &HeaderMap) -> bool {
     h.get("cf-mitigated")
-            .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"challenge"))
+        .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"challenge"))
 }
 
 fn is_web_page(h: &HeaderMap) -> bool {
@@ -3281,7 +3365,10 @@ async fn receive(
     lane: usize,
     mut grant: Option<&mut PayloadGrant>,
 ) -> Result<Option<u64>, Error> {
-    ctx.shared.conn(id, |c| { c.lane=lane; c.status = ConnStatus::Receiving; });
+    ctx.shared.conn(id, |c| {
+        c.lane = lane;
+        c.status = ConnStatus::Receiving;
+    });
     // Written and committed up to `pos`; `buf` holds claimed bytes not yet written.
     let mut pos = from;
     let mut buf = Vec::with_capacity(BATCH);
@@ -3381,11 +3468,13 @@ async fn receive(
                     let now = ctx.shared.with_planner(|p| p.receiving_workers()) as u32;
                     limits.working(ctx.target().url.host_str().unwrap_or(""), now);
                 }
-                if let Some(g) = &mut grant { g.accept(n)?; }
+                if let Some(g) = &mut grant {
+                    g.accept(n)?;
+                }
                 buf.extend_from_slice(&chunk[..n as usize]);
                 ctx.shared.held.fetch_add(n, Ordering::Relaxed);
                 received += n;
-                if let Some(counter) = ctx.opts.route_bytes.as_ref().and_then(|v|v.get(lane)) {
+                if let Some(counter) = ctx.opts.route_bytes.as_ref().and_then(|v| v.get(lane)) {
                     counter.fetch_add(n, Ordering::Relaxed);
                 }
                 if checked.elapsed() >= Duration::from_millis(500) {
@@ -3429,7 +3518,7 @@ async fn receive(
                 }
                 return Ok(Some(end));
             }
-            None if ended && err.is_none() && pos==to && lane>0 => return Ok(None),
+            None if ended && err.is_none() && pos == to && lane > 0 => return Ok(None),
             None if ended => return Err(err.unwrap_or(Error::ShortBody)),
             None => {}
         }
@@ -3887,10 +3976,23 @@ async fn silent_secondary_times_out_promptly() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     let route = crate::net::Route::Bound(Arc::new(crate::net::Binding::default()));
-    let opts = Options { route: route.clone(), extra_routes: vec![route],
-        proxy: Proxy::None, ..Options::default() };
-    let clients = extra_clients(&opts, &url, &AsGet::default(), &Arc::default(), &HeaderMap::new()).unwrap();
+    let opts = Options {
+        route: route.clone(),
+        extra_routes: vec![route],
+        proxy: Proxy::None,
+        ..Options::default()
+    };
+    let clients = extra_clients(
+        &opts,
+        &url,
+        &AsGet::default(),
+        &Arc::default(),
+        &HeaderMap::new(),
+    )
+    .unwrap();
     let error = tokio::time::timeout(Duration::from_secs(6), clients[0].get(url).send())
-        .await.expect("secondary still waiting after six seconds").unwrap_err();
+        .await
+        .expect("secondary still waiting after six seconds")
+        .unwrap_err();
     assert!(error.is_timeout());
 }

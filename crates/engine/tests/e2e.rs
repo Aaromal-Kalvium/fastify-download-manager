@@ -1729,25 +1729,36 @@ async fn a_refused_browser_agent_is_asked_again_as_mdm() {
 #[tokio::test]
 async fn two_selected_routes_contribute_to_one_verified_file() {
     use mdm_engine::{Proxy, Route, net::Binding};
-    use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    };
 
-    let bound = |ip: std::net::Ipv4Addr| Route::Bound(Arc::new(Binding {
-        label: ip.to_string(), v4: Some(ip), loopback_too: true, ..Default::default()
-    }));
+    let bound = |ip: std::net::Ipv4Addr| {
+        Route::Bound(Arc::new(Binding {
+            label: ip.to_string(),
+            v4: Some(ip),
+            loopback_too: true,
+            ..Default::default()
+        }))
+    };
     let counts: Arc<[AtomicU64; 2]> = Default::default();
     let opts = Options {
         proxy: Proxy::None,
-        route: bound([127,0,0,1].into()),
-        extra_routes: vec![bound([127,0,0,2].into())],
+        route: bound([127, 0, 0, 1].into()),
+        extra_routes: vec![bound([127, 0, 0, 2].into())],
         route_bytes: Some(counts.clone()),
         ..fast_opts()
     };
-    let s=server("rate=4M").await;
-    let (_,size)=fetch(&s,"/gen/16M/bonded.bin?seed=23",23,opts).await;
-    let first=counts[0].load(Ordering::Relaxed);
-    let second=counts[1].load(Ordering::Relaxed);
-    assert!(first>0 && second>0,"route counters: {first} and {second}");
-    assert_eq!(first+second,size);
+    let s = server("rate=4M").await;
+    let (_, size) = fetch(&s, "/gen/16M/bonded.bin?seed=23", 23, opts).await;
+    let first = counts[0].load(Ordering::Relaxed);
+    let second = counts[1].load(Ordering::Relaxed);
+    assert!(
+        first > 0 && second > 0,
+        "route counters: {first} and {second}"
+    );
+    assert_eq!(first + second, size);
 }
 #[cfg(windows)]
 #[tokio::test]
@@ -1762,37 +1773,60 @@ async fn capped_route_stays_within_budget() {
 
 #[tokio::test]
 async fn stalled_third_route_releases_chunks() {
-    tokio::time::timeout(std::time::Duration::from_secs(10),
-        check_three_routes(None, true)).await.expect("stalled route blocked healthy workers");
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        check_three_routes(None, true),
+    )
+    .await
+    .expect("stalled route blocked healthy workers");
 }
 
 async fn check_three_routes(limit: Option<u64>, stall: bool) {
     use mdm_engine::{Proxy, Route, net::Binding};
-    use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    };
 
-    let bound = |ip: std::net::Ipv4Addr| Route::Bound(Arc::new(Binding {
-        label: ip.to_string(), v4: Some(ip), loopback_too: true, ..Default::default()
-    }));
+    let bound = |ip: std::net::Ipv4Addr| {
+        Route::Bound(Arc::new(Binding {
+            label: ip.to_string(),
+            v4: Some(ip),
+            loopback_too: true,
+            ..Default::default()
+        }))
+    };
     let counts: Arc<[AtomicU64; 3]> = Default::default();
     let opts = Options {
         proxy: Proxy::None,
-        route: bound([127,0,0,1].into()),
-        extra_routes: vec![bound([127,0,0,2].into()), bound([127,0,0,3].into())],
+        route: bound([127, 0, 0, 1].into()),
+        extra_routes: vec![bound([127, 0, 0, 2].into()), bound([127, 0, 0, 3].into())],
         budgets: vec![None, limit.map(|n| (Arc::new(AtomicU64::new(0)), n)), None],
         route_bytes: Some(counts.clone()),
         ..fast_opts()
     };
-    let s=server(if stall { "rate=512K" } else { "rate=4M" }).await;
-    let path = if stall { "/gen/16M/bonded.bin?seed=23&stall-third=1" }
-        else { "/gen/16M/bonded.bin?seed=23" };
+    let s = server(if stall { "rate=512K" } else { "rate=4M" }).await;
+    let path = if stall {
+        "/gen/16M/bonded.bin?seed=23&stall-third=1"
+    } else {
+        "/gen/16M/bonded.bin?seed=23"
+    };
     let size = if stall {
         let dir = tempfile::tempdir().unwrap();
-        let dl = Download::start(Request {
-            url: s.url(path).parse().unwrap(),
-            headers: Default::default(),
-            dest: Destination::Dir(dir.path().to_owned()),
-        }, opts);
-        while !dl.snapshot().events.iter().any(|e| e.text.contains("127.0.0.3 unavailable")) {
+        let dl = Download::start(
+            Request {
+                url: s.url(path).parse().unwrap(),
+                headers: Default::default(),
+                dest: Destination::Dir(dir.path().to_owned()),
+            },
+            opts,
+        );
+        while !dl
+            .snapshot()
+            .events
+            .iter()
+            .any(|e| e.text.contains("127.0.0.3 unavailable"))
+        {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         let out = dl.wait().await.unwrap();
@@ -1801,55 +1835,69 @@ async fn check_three_routes(limit: Option<u64>, stall: bool) {
         assert!(std::fs::read(out.path).unwrap() == want);
         out.size
     } else {
-        fetch(&s,path,23,opts).await.1
+        fetch(&s, path, 23, opts).await.1
     };
-    let first=counts[0].load(Ordering::Relaxed);
-    let second=counts[1].load(Ordering::Relaxed);
-    assert!(first>0 && second>0,"route counters: {first} and {second}");
-    let third=counts[2].load(Ordering::Relaxed);
+    let first = counts[0].load(Ordering::Relaxed);
+    let second = counts[1].load(Ordering::Relaxed);
+    assert!(
+        first > 0 && second > 0,
+        "route counters: {first} and {second}"
+    );
+    let third = counts[2].load(Ordering::Relaxed);
     if let Some(limit) = limit {
         assert!(second <= limit, "received {second} with budget {limit}");
     }
     assert_eq!(third == 0, stall);
     println!("Three routes: {first} + {second} + {third} = {size} bytes");
-    assert_eq!(first+second+third,size);
+    assert_eq!(first + second + third, size);
 }
 
 #[tokio::test]
-async fn local_bond_comparison(){
-    let limit:Option<u64>=None;
+async fn local_bond_comparison() {
+    let limit: Option<u64> = None;
     use mdm_engine::{Proxy, Route, net::Binding};
-    use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    };
 
-    let bound = |ip: std::net::Ipv4Addr| Route::Bound(Arc::new(Binding {
-        label: ip.to_string(), v4: Some(ip), loopback_too: true, ..Default::default()
-    }));
+    let bound = |ip: std::net::Ipv4Addr| {
+        Route::Bound(Arc::new(Binding {
+            label: ip.to_string(),
+            v4: Some(ip),
+            loopback_too: true,
+            ..Default::default()
+        }))
+    };
     let counts: Arc<[AtomicU64; 3]> = Default::default();
     let opts = Options {
         proxy: Proxy::None,
-        route: bound([127,0,0,1].into()),
-        extra_routes: vec![bound([127,0,0,2].into()), bound([127,0,0,3].into())],
+        route: bound([127, 0, 0, 1].into()),
+        extra_routes: vec![bound([127, 0, 0, 2].into()), bound([127, 0, 0, 3].into())],
         budgets: vec![None, limit.map(|n| (Arc::new(AtomicU64::new(0)), n)), None],
         route_bytes: Some(counts.clone()),
         ..fast_opts()
     };
 
-    let normal=server("rate=4M").await;
+    let normal = server("rate=4M").await;
     for trial in 0..3 {
         for mode in 0..4 {
-            let mut config=opts.clone();
-            if mode<3 {
-                config.route=bound([127,0,0,mode+1].into());
+            let mut config = opts.clone();
+            if mode < 3 {
+                config.route = bound([127, 0, 0, mode + 1].into());
                 config.extra_routes.clear();
             }
-            let start=std::time::Instant::now();
-            fetch(&normal,"/gen/16M/compare.bin?seed=23",23,config).await;
-            println!("trial {trial} mode {mode} ms {}",start.elapsed().as_millis());
+            let start = std::time::Instant::now();
+            fetch(&normal, "/gen/16M/compare.bin?seed=23", 23, config).await;
+            println!(
+                "trial {trial} mode {mode} ms {}",
+                start.elapsed().as_millis()
+            );
         }
     }
-    let flaky=server("rate=4M&drop_after=300K&drop_every=3").await;
-    let (log,_)=fetch(&flaky,"/gen/16M/drop.bin?seed=23",23,opts).await;
-    let drops=log.iter().filter(|e|e.outcome=="dropped").count();
+    let flaky = server("rate=4M&drop_after=300K&drop_every=3").await;
+    let (log, _) = fetch(&flaky, "/gen/16M/drop.bin?seed=23", 23, opts).await;
+    let drops = log.iter().filter(|e| e.outcome == "dropped").count();
     println!("interrupted responses {drops}");
-    assert!(drops>=2);
+    assert!(drops >= 2);
 }

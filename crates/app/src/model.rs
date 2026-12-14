@@ -494,7 +494,7 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
         segments: size
             .map(|t| {
                 vec![mdm_engine::download::SegmentView {
-                    worker:None,
+                    worker: None,
                     start: 0,
                     cursor: p.downloaded.min(t),
                     end: t,
@@ -693,9 +693,11 @@ impl Item {
             last_try: None,
             error: None,
             resumable: None,
-            checksum: None, speed_history: Default::default(),
+            checksum: None,
+            speed_history: Default::default(),
             added: Some(now_stamp()),
-            own_limit: None, paused_limit: None,
+            own_limit: None,
+            paused_limit: None,
             video: None,
             torrent: None,
             gallery: None,

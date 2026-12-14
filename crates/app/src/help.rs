@@ -16,7 +16,8 @@ pub const REPO: &str = "https://github.com/Aaromal-Kalvium/fastify-download-mana
 /// The creator's GitHub Sponsors page: Help → Support MDM, About's last line. The website, the
 /// extension's popup and the repository's Sponsor button (.github/FUNDING.yml) point there too.
 pub const SPONSORS: &str = "https://github.com/sponsors/anefzaoui";
-const LATEST: &str = "https://api.github.com/repos/Aaromal-Kalvium/fastify-download-manager/releases/latest";
+const LATEST: &str =
+    "https://api.github.com/repos/Aaromal-Kalvium/fastify-download-manager/releases/latest";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const COMMIT: &str = env!("MDM_COMMIT");
 /// While MDM runs, the automatic check comes again this often (it also checks at every start).
@@ -131,7 +132,13 @@ fn report_fields() -> Vec<(&'static str, String)> {
     let mut fields = vec![
         ("os", os.to_owned()),
         ("os-version", os_version),
-        ("version", format!("Fastify Preview {} / MDM {VERSION} ({COMMIT})",crate::app::preview::VERSION.trim())),
+        (
+            "version",
+            format!(
+                "Fastify Preview {} / MDM {VERSION} ({COMMIT})",
+                crate::app::preview::VERSION.trim()
+            ),
+        ),
         ("language", crate::i18n::code().to_owned()),
     ];
     fields.push((

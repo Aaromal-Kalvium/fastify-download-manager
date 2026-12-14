@@ -821,14 +821,24 @@ fn fonts(ctx: &egui::Context, code: &str, all: bool) {
     #[cfg(windows)]
     sharp_text(&mut defs);
     for (name, data) in [
-        ("Body",include_bytes!("../assets/Body.ttf").as_slice()),
-        ("Heading",include_bytes!("../assets/Heading.ttf").as_slice()),
-        ("Numbers",include_bytes!("../assets/Numbers.ttf").as_slice()),
+        ("Body", include_bytes!("../assets/Body.ttf").as_slice()),
+        (
+            "Heading",
+            include_bytes!("../assets/Heading.ttf").as_slice(),
+        ),
+        (
+            "Numbers",
+            include_bytes!("../assets/Numbers.ttf").as_slice(),
+        ),
     ] {
-        defs.font_data.insert(name.into(),std::sync::Arc::new(egui::FontData::from_static(data)));
-        let mut family=defs.families[&egui::FontFamily::Proportional].clone();
-        family.insert(0,name.into());
-        defs.families.insert(egui::FontFamily::Name(name.into()),family);
+        defs.font_data.insert(
+            name.into(),
+            std::sync::Arc::new(egui::FontData::from_static(data)),
+        );
+        let mut family = defs.families[&egui::FontFamily::Proportional].clone();
+        family.insert(0, name.into());
+        defs.families
+            .insert(egui::FontFamily::Name(name.into()), family);
     }
     ctx.set_fonts(defs);
     text_styles(ctx);

@@ -4734,16 +4734,19 @@ mod classic_text_tests {
 }
 
 #[cfg(windows)]
-pub fn default_route_indices()->std::collections::HashSet<u32>{
-    use windows_sys::Win32::NetworkManagement::IpHelper::{GetIpForwardTable2,FreeMibTable};
-    let mut table=std::ptr::null_mut();
-    let mut indices=std::collections::HashSet::new();
+pub fn default_route_indices() -> std::collections::HashSet<u32> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIpForwardTable2};
+    let mut table = std::ptr::null_mut();
+    let mut indices = std::collections::HashSet::new();
     // Windows owns the variable-length table until FreeMibTable.
     unsafe {
-        if GetIpForwardTable2(0,&mut table)!=0 || table.is_null(){return indices;}
-        let rows=std::slice::from_raw_parts((*table).Table.as_ptr(),(*table).NumEntries as usize);
+        if GetIpForwardTable2(0, &mut table) != 0 || table.is_null() {
+            return indices;
+        }
+        let rows =
+            std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
         for row in rows {
-            if row.DestinationPrefix.PrefixLength==0 && row.ValidLifetime>0 {
+            if row.DestinationPrefix.PrefixLength == 0 && row.ValidLifetime > 0 {
                 indices.insert(row.InterfaceIndex);
             }
         }

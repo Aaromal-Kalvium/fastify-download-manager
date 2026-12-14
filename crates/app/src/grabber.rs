@@ -222,8 +222,10 @@ pub struct Grabber {
 }
 
 pub fn batch_name(prefix: &str, name: &str, host: &str) -> String {
-    let prefix = prefix.replace("{host}", host)
-        .replace("{date}", &chrono::Local::now().format("%Y-%m-%d").to_string());
+    let prefix = prefix.replace("{host}", host).replace(
+        "{date}",
+        &chrono::Local::now().format("%Y-%m-%d").to_string(),
+    );
     mdm_engine::naming::sanitize(&format!("{prefix}{name}"))
 }
 
@@ -239,8 +241,9 @@ impl Grabber {
         let pattern = pattern.trim().to_lowercase();
         let mut eligible = vec![true; self.packages.len()];
         for l in &self.links {
-            eligible[l.pkg] &= !l.known && (l.name.to_lowercase().contains(&pattern)
-                || l.url.host_str().unwrap_or_default().contains(&pattern));
+            eligible[l.pkg] &= !l.known
+                && (l.name.to_lowercase().contains(&pattern)
+                    || l.url.host_str().unwrap_or_default().contains(&pattern));
         }
         for (p, matches) in self.packages.iter_mut().zip(eligible) {
             if matches {
@@ -381,7 +384,11 @@ impl Grabber {
             }
             let (count, sizes, hashes) = files
                 .entry((self.packages[l.pkg].folder.to_lowercase(), name))
-                .or_insert((0, std::collections::BTreeSet::new(), std::collections::BTreeSet::new()));
+                .or_insert((
+                    0,
+                    std::collections::BTreeSet::new(),
+                    std::collections::BTreeSet::new(),
+                ));
             hashes.insert(self.packages[l.pkg].checks.get(&l.name));
             *count += 1;
             if let Some(size) = l.size {
@@ -641,14 +648,18 @@ impl Grabber {
             });
             self.settle(pkg);
         }
-        if fresh && !cfg!(test)
+        if fresh
+            && !cfg!(test)
             && let Some(path) = mdm_ipc::data_dir().map(|d| d.join("auto-batch.json"))
             && path.exists()
         {
-            match std::fs::read(path).ok().and_then(|v| serde_json::from_slice::<(String,String,String)>(&v).ok()) {
-                Some((pattern,prefix,folder)) => {
-                    self.auto_rule(&pattern,&prefix,&folder);
-                    (self.pattern,self.prefix,self.rule_folder) = (pattern,prefix,folder);
+            match std::fs::read(path)
+                .ok()
+                .and_then(|v| serde_json::from_slice::<(String, String, String)>(&v).ok())
+            {
+                Some((pattern, prefix, folder)) => {
+                    self.auto_rule(&pattern, &prefix, &folder);
+                    (self.pattern, self.prefix, self.rule_folder) = (pattern, prefix, folder);
                 }
                 None => self.rule_note = "Could not read automatic preset.".into(),
             }
@@ -856,7 +867,10 @@ impl Grabber {
     }
 
     fn tick_package(&mut self, k: usize) {
-        let to = self.links.iter().any(|l| l.pkg == k && self.shows(l) && !l.known && !l.on);
+        let to = self
+            .links
+            .iter()
+            .any(|l| l.pkg == k && self.shows(l) && !l.known && !l.on);
         let hide = self.hide_pages;
         for l in self.links.iter_mut().filter(|l| l.pkg == k) {
             if !(hide && web_page(&l.name)) {
@@ -1928,17 +1942,24 @@ mod tests {
     #[test]
     fn selective_recheck_preserves_choices() {
         let mut g = Grabber::new(PathBuf::new(), vec![], false, false);
-        g.add(vec![link("https://a.org/a.zip",None), link("https://a.org/b.zip",None),
-            link("https://a.org/c.zip",None)], String::new(), |_| false);
+        g.add(
+            vec![
+                link("https://a.org/a.zip", None),
+                link("https://a.org/b.zip", None),
+                link("https://a.org/c.zip", None),
+            ],
+            String::new(),
+            |_| false,
+        );
         g.links[0].state = LinkState::Expired;
         g.links[0].on = false;
         g.links[1].state = LinkState::Verify;
         g.links[1].known = true;
         g.links[2].state = LinkState::Online;
         g.recheck_blocked();
-        assert!(!g.links[0].on && matches!(g.links[0].state,LinkState::Unchecked));
-        assert!(g.links[1].known && matches!(g.links[1].state,LinkState::Verify));
-        assert!(matches!(g.links[2].state,LinkState::Online));
+        assert!(!g.links[0].on && matches!(g.links[0].state, LinkState::Unchecked));
+        assert!(g.links[1].known && matches!(g.links[1].state, LinkState::Verify));
+        assert!(matches!(g.links[2].state, LinkState::Online));
     }
 
     #[test]
@@ -1961,8 +1982,12 @@ mod tests {
         }
         assert!(g.mirrors()[0].starts_with("Same expected"));
         g.auto_rule("part1", "{host}-", "batch");
-        assert!(g.links.iter().all(|l| l.on && g.packages[l.pkg].folder == "batch"));
-        assert_eq!(batch_name("{host}-","a.rar","b.org"), "b.org-a.rar");
+        assert!(
+            g.links
+                .iter()
+                .all(|l| l.on && g.packages[l.pkg].folder == "batch")
+        );
+        assert_eq!(batch_name("{host}-", "a.rar", "b.org"), "b.org-a.rar");
         g.pattern = "B.ORG".into();
         g.apply_filter();
         assert!(!g.links[0].on && g.links[1].on);
@@ -2379,17 +2404,19 @@ mod tests {
         assert!(g.to_check().is_empty());
     }
 }
- 
+
 #[cfg(all(test, windows))]
 impl Grabber {
     pub(crate) fn crash_batch(&mut self, dir: &std::path::Path, phase: &str) -> Vec<Picked> {
         self.check_enabled = false; // Queue only. No network access.
         if phase == "unsaved" {
-            let found = (0..500).map(|n| Imported {
-                url: format!("https://example.invalid/file{n:03}.bin"),
-                referer: Some(format!("https://example.invalid/group{}", n / 250)),
-                ..Default::default()
-            }).collect();
+            let found = (0..500)
+                .map(|n| Imported {
+                    url: format!("https://example.invalid/file{n:03}.bin"),
+                    referer: Some(format!("https://example.invalid/group{}", n / 250)),
+                    ..Default::default()
+                })
+                .collect();
             self.add(found, String::new(), |_| false);
             assert_eq!(self.packages.len(), 2);
             for (k, p) in self.packages.iter_mut().enumerate() {
@@ -2409,10 +2436,16 @@ impl Grabber {
         for l in &self.links {
             let n: usize = l.name[4..7].parse().unwrap();
             assert!(seen.insert(n) && n < 500);
-            assert_eq!(PathBuf::from(&self.packages[l.pkg].folder), dir.join((n / 250).to_string()));
+            assert_eq!(
+                PathBuf::from(&self.packages[l.pkg].folder),
+                dir.join((n / 250).to_string())
+            );
             let already_added = restored && n < 250 && n % 5 != 0;
             assert_eq!(l.on, n % 5 != 0 && !already_added);
-            assert_eq!(l.known, already_added, "queued link must stay excluded from batch filters");
+            assert_eq!(
+                l.known, already_added,
+                "queued link must stay excluded from batch filters"
+            );
         }
         assert_eq!(self.links.len(), if phase == "verify" { 300 } else { 500 });
         let picks = self.picked();

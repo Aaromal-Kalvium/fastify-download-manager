@@ -2489,26 +2489,51 @@ impl App {
             ..Options::default()
         };
         let mut opts = opts;
-        if self.settings.combine_networks && matches!(opts.route, mdm_engine::Route::Any)
-            && headers.is_empty() && opts.unlocker.is_none() && opts.post.is_none()
+        if self.settings.combine_networks
+            && matches!(opts.route, mdm_engine::Route::Any)
+            && headers.is_empty()
+            && opts.unlocker.is_none()
+            && opts.post.is_none()
             && matches!(url.scheme(), "http" | "https")
-            && (matches!(opts.proxy, mdm_engine::Proxy::None) || (matches!(opts.proxy, mdm_engine::Proxy::System) && mdm_engine::net::system_proxy(url).is_none())) {
+            && (matches!(opts.proxy, mdm_engine::Proxy::None)
+                || (matches!(opts.proxy, mdm_engine::Proxy::System)
+                    && mdm_engine::net::system_proxy(url).is_none()))
+        {
             let available = crate::netwatch::internet_adapters();
-            let mut routes:Vec<_> = available.iter()
-                .filter(|adapter| !self.settings.bonding_exclusions.contains(&adapter.name) && !self.budget_hit(&adapter.name))
+            let mut routes: Vec<_> = available
+                .iter()
+                .filter(|adapter| {
+                    !self.settings.bonding_exclusions.contains(&adapter.name)
+                        && !self.budget_hit(&adapter.name)
+                })
                 .map(|adapter| mdm_engine::net::route_for(&adapter.name, &available))
-                 .filter(|route| matches!(route, mdm_engine::Route::Bound(_))).collect();
-            let capped=|r:&mdm_engine::Route| self.settings.adapter_budget_mib.get(r.label().unwrap_or_default()).copied().unwrap_or(0)>0;
+                .filter(|route| matches!(route, mdm_engine::Route::Bound(_)))
+                .collect();
+            let capped = |r: &mdm_engine::Route| {
+                self.settings
+                    .adapter_budget_mib
+                    .get(r.label().unwrap_or_default())
+                    .copied()
+                    .unwrap_or(0)
+                    > 0
+            };
             routes.sort_by_key(capped);
-            let mut routes=routes.into_iter();
+            let mut routes = routes.into_iter();
             if let Some(first) = routes.next().filter(|r| !capped(r)) {
-                opts.route=first;
-                opts.extra_routes=routes.collect();
-                opts.proxy=mdm_engine::Proxy::None;
-                opts.route_bytes=Some((0..=opts.extra_routes.len())
-                    .map(|_|std::sync::atomic::AtomicU64::new(0)).collect());
-            } else if !self.settings.bonding_exclusions.is_empty() || self.settings.adapter_budget_mib.values().any(|n|*n>0) {
-                opts.route=mdm_engine::Route::Down{label:"An unlimited primary connection is required".into()};
+                opts.route = first;
+                opts.extra_routes = routes.collect();
+                opts.proxy = mdm_engine::Proxy::None;
+                opts.route_bytes = Some(
+                    (0..=opts.extra_routes.len())
+                        .map(|_| std::sync::atomic::AtomicU64::new(0))
+                        .collect(),
+                );
+            } else if !self.settings.bonding_exclusions.is_empty()
+                || self.settings.adapter_budget_mib.values().any(|n| *n > 0)
+            {
+                opts.route = mdm_engine::Route::Down {
+                    label: "An unlimited primary connection is required".into(),
+                };
             }
         }
         RequestParts { headers, opts }
@@ -2596,34 +2621,64 @@ impl App {
         }
         let RequestParts { headers, mut opts } =
             self.request_parts(&url, login.as_ref(), &context, direct);
-        if let Some(i)=self.items.iter_mut().find(|i|i.id==id){
+        if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
             i.speed_history.reset_counters();
         }
         self.dashboard.retire_counts(id);
         if let Some(bytes) = opts.route_bytes.as_ref() {
-            let names:Vec<String> = std::iter::once(&opts.route).chain(opts.extra_routes.iter())
-                .map(|r|r.label().unwrap_or_default().to_string()).collect();
-            opts.calendar_reserves=names.iter().map(|name| match self.settings.period(name) {
-                2 => Some(fastify::monthly_grant as mdm_engine::download::CalendarGrant),
-                1 => Some(fastify::daily_grant as mdm_engine::download::CalendarGrant),
-                _ => None,
-            }).collect();
-            opts.budgets=names.iter().map(|name|{
-                let limit=self.settings.adapter_budget_mib.get(name).copied().unwrap_or(0);
-                if limit==0{return None;}
-                let used=self.dashboard.used(name);
-                let spent=self.dashboard.reservations.entry(name.clone()).or_default().clone();
-                spent.fetch_max(used,std::sync::atomic::Ordering::Relaxed);
-                Some((spent,limit.saturating_mul(1048576)))
-            }).collect();
-            self.dashboard.active_caps.insert(id,names.iter().skip(1).filter_map(|name| {
-                let cap = *self.settings.adapter_budget_mib.get(name)?;
-                (cap > 0).then(|| (name.clone(),(cap,self.settings.period(name))))
-            }).collect());
-            self.dashboard.bytes.insert(id,(names,bytes.clone()));
+            let names: Vec<String> = std::iter::once(&opts.route)
+                .chain(opts.extra_routes.iter())
+                .map(|r| r.label().unwrap_or_default().to_string())
+                .collect();
+            opts.calendar_reserves = names
+                .iter()
+                .map(|name| match self.settings.period(name) {
+                    2 => Some(fastify::monthly_grant as mdm_engine::download::CalendarGrant),
+                    1 => Some(fastify::daily_grant as mdm_engine::download::CalendarGrant),
+                    _ => None,
+                })
+                .collect();
+            opts.budgets = names
+                .iter()
+                .map(|name| {
+                    let limit = self
+                        .settings
+                        .adapter_budget_mib
+                        .get(name)
+                        .copied()
+                        .unwrap_or(0);
+                    if limit == 0 {
+                        return None;
+                    }
+                    let used = self.dashboard.used(name);
+                    let spent = self
+                        .dashboard
+                        .reservations
+                        .entry(name.clone())
+                        .or_default()
+                        .clone();
+                    spent.fetch_max(used, std::sync::atomic::Ordering::Relaxed);
+                    Some((spent, limit.saturating_mul(1048576)))
+                })
+                .collect();
+            self.dashboard.active_caps.insert(
+                id,
+                names
+                    .iter()
+                    .skip(1)
+                    .filter_map(|name| {
+                        let cap = *self.settings.adapter_budget_mib.get(name)?;
+                        (cap > 0).then(|| (name.clone(), (cap, self.settings.period(name))))
+                    })
+                    .collect(),
+            );
+            self.dashboard.bytes.insert(id, (names, bytes.clone()));
         }
         // Download File Info's open answer for it, if it has one (#28); used once.
-        let kept = self.kept_answers.remove(&id).filter(|_|!self.settings.adapter_budget_mib.values().any(|n|*n>0));
+        let kept = self
+            .kept_answers
+            .remove(&id)
+            .filter(|_| !self.settings.adapter_budget_mib.values().any(|n| *n > 0));
         // The file's own remembered limit, else the Speed Limiter's.
         opts.speed_limit = own_limit.or(self.settings.speed_limit());
         opts.checksum = checksum;
@@ -4756,7 +4811,9 @@ impl App {
     fn apply_options(&mut self, new: Settings) {
         if new.saved_caps.is_some() && new.unlimited_action != self.settings.unlimited_action {
             for item in &mut self.items {
-                if let Some(cap) = item.own_limit.take() { item.paused_limit = Some(cap); }
+                if let Some(cap) = item.own_limit.take() {
+                    item.paused_limit = Some(cap);
+                }
             }
         } else if new.saved_caps.is_none() && self.settings.saved_caps.is_some() {
             for item in &mut self.items {
@@ -5301,7 +5358,10 @@ impl App {
             Cmd::CheckUpdates => {
                 #[cfg(windows)]
                 if let Err(e) = preview::check() {
-                    rfd::MessageDialog::new().set_title("Fastify updates").set_description(e.to_string()).show();
+                    rfd::MessageDialog::new()
+                        .set_title("Fastify updates")
+                        .set_description(e.to_string())
+                        .show();
                 }
                 #[cfg(not(windows))]
                 if self.updates.is_none() {
@@ -6560,13 +6620,19 @@ impl App {
         // left as the progress window's.
         let mut full = self.drawn_caption(ui, full);
         if !self.dashboard.advanced {
-            self.fastify_home(ui,full);
+            self.fastify_home(ui, full);
             return;
         }
-        if ui.put(egui::Rect::from_min_size(full.min,egui::vec2(150.0,25.0)),egui::Button::new("Back to Fastify")).clicked() {
-            self.dashboard.advanced=false;
+        if ui
+            .put(
+                egui::Rect::from_min_size(full.min, egui::vec2(150.0, 25.0)),
+                egui::Button::new("Back to Fastify"),
+            )
+            .clicked()
+        {
+            self.dashboard.advanced = false;
         }
-        full.min.y+=28.0;
+        full.min.y += 28.0;
         let o = full.min;
         let (w, h) = (full.width(), full.height());
         let mut chosen: Option<(Cmd, Option<u64>)> = None;
@@ -7631,25 +7697,44 @@ impl App {
         self.add_grabbed(start, packages);
         // Persist new rows before pruning the encrypted recovery snapshot.
         self.saver.flush();
-        let saved = store::save(self.next_id, &self.items, &self.list.layout(),
-                                &self.settings, &self.queues);
+        let saved = store::save(
+            self.next_id,
+            &self.items,
+            &self.list.layout(),
+            &self.settings,
+            &self.queues,
+        );
         if let Err(error) = saved {
             self.grabber = None;
-            dialogs::tell("Fastify", format!("Queue save failed. Check the queue before reopening the previous review. {error}"));
+            dialogs::tell(
+                "Fastify",
+                format!(
+                    "Queue save failed. Check the queue before reopening the previous review. {error}"
+                ),
+            );
             return;
         }
         if let Some(review) = &mut self.grabber {
             let keep = review.keep_unresolved();
             review.autosave();
-            if !keep { self.grabber = None; }
+            if !keep {
+                self.grabber = None;
+            }
         }
         self.refresh_review_parts();
     }
 
     fn refresh_review_parts(&mut self) {
-        if let Some(g)=&mut self.grabber {
-            g.listed_parts=self.items.iter().filter(|i|matches!(i.status,Status::Queued|Status::Downloading)
-                || (i.status==Status::Complete && i.dest.is_file())).map(|i|i.dest.clone()).collect();
+        if let Some(g) = &mut self.grabber {
+            g.listed_parts = self
+                .items
+                .iter()
+                .filter(|i| {
+                    matches!(i.status, Status::Queued | Status::Downloading)
+                        || (i.status == Status::Complete && i.dest.is_file())
+                })
+                .map(|i| i.dest.clone())
+                .collect();
         }
     }
 
@@ -7674,11 +7759,18 @@ impl App {
                 password: pk.password.clone(),
             };
             for (d, name, size) in pk.links {
-                let checksum=pk.checks.get(&name).and_then(|h|mdm_engine::verify::Hash::parse(h));
+                let checksum = pk
+                    .checks
+                    .get(&name)
+                    .and_then(|h| mdm_engine::verify::Hash::parse(h));
                 let Ok(url) = url::Url::parse(&d.url) else {
                     continue;
                 };
-                let name = crate::grabber::batch_name(&pk.prefix, &name, url.host_str().unwrap_or_default());
+                let name = crate::grabber::batch_name(
+                    &pk.prefix,
+                    &name,
+                    url.host_str().unwrap_or_default(),
+                );
                 let category = Category::of(&name);
                 let dir = if pk.folder.as_os_str().is_empty() {
                     self.settings.category_dir(category, &self.downloads)
@@ -7704,7 +7796,8 @@ impl App {
                     crate::i18n::mark("by Link grabber"),
                 );
                 if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
-                    i.package = Some(tag.clone()); i.checksum=checksum;
+                    i.package = Some(tag.clone());
+                    i.checksum = checksum;
                 }
                 // A name the server didn't give (none looked up) may still change.
                 if size.is_none() && pk.prefix.is_empty() {
@@ -7744,7 +7837,9 @@ impl App {
                     .and_then(|(info, answer)| {
                         if answer.is_some_and(|a| a.is_page()) {
                             Err(mdm_engine::Error::GotWebPage)
-                        } else { Ok(info) }
+                        } else {
+                            Ok(info)
+                        }
                     })
                     .map_err(|e| crate::grabber::state_of(&e));
                 *out.lock().unwrap() = Some(res);
@@ -9322,9 +9417,9 @@ mod window_thread_tests {
     }
 }
 
-#[path="fastify.rs"]
+#[path = "fastify.rs"]
 pub(crate) mod fastify;
-#[path="preview.rs"]
+#[path = "preview.rs"]
 pub(crate) mod preview;
 
 /// Kill only disposable test processes, on both sides of a partial queue save.
@@ -9339,11 +9434,20 @@ fn batch_crash_restart() {
         let dir = mdm_ipc::portable_dir().unwrap();
         assert_eq!(dir, mdm_ipc::data_dir().unwrap());
         assert!(dir.join("isolated-batch-test").is_file());
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         let sink = ipc::Sink::new(tx, std::sync::Arc::new(|| {}));
-        let mut app = App::new(&egui::Context::default(), rt.handle().clone(), rx, sink,
-            store::load(), crate::Start::Shown);
+        let mut app = App::new(
+            &egui::Context::default(),
+            rt.handle().clone(),
+            rx,
+            sink,
+            store::load(),
+            crate::Start::Shown,
+        );
         app.downloads = dir.clone();
         app.show_import(vec![], String::new());
         let mut picks = app.grabber.as_mut().unwrap().crash_batch(&dir, &phase);
@@ -9354,11 +9458,19 @@ fn batch_crash_restart() {
                 app.add_grabbed(false, vec![picks.remove(0)]);
                 assert_eq!(app.items.len(), 200);
                 if phase == "saved" {
-                    store::save(app.next_id, &app.items, &app.list.layout(),
-                        &app.settings, &app.queues).unwrap();
+                    store::save(
+                        app.next_id,
+                        &app.items,
+                        &app.list.layout(),
+                        &app.settings,
+                        &app.queues,
+                    )
+                    .unwrap();
                 }
                 std::fs::write(dir.join(&phase), b"ready").unwrap();
-                loop { std::thread::park(); }
+                loop {
+                    std::thread::park();
+                }
             }
             "restore" => {
                 assert_eq!(app.items.len(), 200);
@@ -9373,11 +9485,17 @@ fn batch_crash_restart() {
             let n: usize = item.url.path()[5..8].parse().unwrap();
             assert!(n < 500 && n % 5 != 0);
             assert!(urls.insert(n) && ids.insert(item.id));
-            assert_eq!(item.dest, dir.join((n / 250).to_string()).join(format!("file{n:03}.bin")));
+            assert_eq!(
+                item.dest,
+                dir.join((n / 250).to_string())
+                    .join(format!("file{n:03}.bin"))
+            );
         }
         assert_eq!(ids.len(), 400);
         assert_eq!(app.queues[0].items.len(), 400);
-        for id in &app.queues[0].items { assert!(ids.remove(id)); }
+        for id in &app.queues[0].items {
+            assert!(ids.remove(id));
+        }
         return;
     }
     let temp = tempfile::tempdir().unwrap();
@@ -9387,11 +9505,17 @@ fn batch_crash_restart() {
     // Portable mode keeps startup hooks and the user's profile out of the test.
     let exe = temp.path().join("BatchTest.exe");
     let src = std::env::current_exe().unwrap();
-    if std::fs::hard_link(&src, &exe).is_err() { std::fs::copy(src, &exe).unwrap(); }
+    if std::fs::hard_link(&src, &exe).is_err() {
+        std::fs::copy(src, &exe).unwrap();
+    }
     for phase in ["unsaved", "saved", "restore", "verify"] {
-        let mut child = Command::new(&exe).args(["--exact", "app::batch_crash_restart", "--nocapture"])
-            .env(PHASE, phase).env("MDM_OFFSCREEN", "1").env("MDM_DATA_DIR", &dir)
-            .spawn().unwrap();
+        let mut child = Command::new(&exe)
+            .args(["--exact", "app::batch_crash_restart", "--nocapture"])
+            .env(PHASE, phase)
+            .env("MDM_OFFSCREEN", "1")
+            .env("MDM_DATA_DIR", &dir)
+            .spawn()
+            .unwrap();
         let kill = matches!(phase, "unsaved" | "saved");
         let start = Instant::now();
         loop {
@@ -9412,80 +9536,130 @@ fn batch_crash_restart() {
 }
 #[test]
 fn live_limits_restart() {
-    use mdm_labserver::{Config,Faults,LabServer,content};
+    use mdm_labserver::{Config, Faults, LabServer, content};
     use std::time::{Duration, Instant};
-    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
     if let Ok(phase) = std::env::var("FASTIFY_LIMIT_PHASE") {
         let dir = mdm_ipc::portable_dir().unwrap();
-        assert_eq!(mdm_ipc::data_dir().unwrap(),dir);
+        assert_eq!(mdm_ipc::data_dir().unwrap(), dir);
         assert!(dir.join("limit-test").exists());
         let ctx = egui::Context::default();
-        let (tx,rx)=std::sync::mpsc::channel();
-        let mut app=App::new(&ctx,rt.handle().clone(),rx,ipc::Sink::new(tx,std::sync::Arc::new(||{})),store::load(),crate::Start::Shown);
-        let file=dir.join("check.bin");
-        let first=phase=="first";
-        if first { app.check_compact_paste(&ctx); }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut app = App::new(
+            &ctx,
+            rt.handle().clone(),
+            rx,
+            ipc::Sink::new(tx, std::sync::Arc::new(|| {})),
+            store::load(),
+            crate::Start::Shown,
+        );
+        let file = dir.join("check.bin");
+        let first = phase == "first";
         if first {
-            app.settings.combine_networks=false;
-            app.settings.proxy_mode=0;
-            app.settings.max_connections=1;
-            app.settings.speed_limit_on=true;
-            app.settings.speed_limit_kb=128;
-            app.settings.limiter_on_startup=true;
-            let mut item=Item::new(1,std::env::var("FASTIFY_TEST_URL").unwrap().parse().unwrap(),file.clone(),Category::of("check.bin"));
-            item.own_limit=Some(512*1024);
-            app.items.push(item);
-            app.next_id=2;
+            app.check_compact_paste(&ctx);
         }
-        let previous=if first {0} else {std::fs::read_to_string(dir.join("progress")).unwrap().parse::<u64>().unwrap()};
-        app.start(1,false);
-        let start=Instant::now();
-        let cap=Some(512*1024);
+        if first {
+            app.settings.combine_networks = false;
+            app.settings.proxy_mode = 0;
+            app.settings.max_connections = 1;
+            app.settings.speed_limit_on = true;
+            app.settings.speed_limit_kb = 128;
+            app.settings.limiter_on_startup = true;
+            let mut item = Item::new(
+                1,
+                std::env::var("FASTIFY_TEST_URL").unwrap().parse().unwrap(),
+                file.clone(),
+                Category::of("check.bin"),
+            );
+            item.own_limit = Some(512 * 1024);
+            app.items.push(item);
+            app.next_id = 2;
+        }
+        let previous = if first {
+            0
+        } else {
+            std::fs::read_to_string(dir.join("progress"))
+                .unwrap()
+                .parse::<u64>()
+                .unwrap()
+        };
+        app.start(1, false);
+        let start = Instant::now();
+        let cap = Some(512 * 1024);
         loop {
-            let job=&app.items[0].live.as_ref().unwrap().dl;
-            if job.snapshot().downloaded>previous+65536 {
-                assert_eq!(job.speed_limit(),if first {cap}else{None});
-                break
+            let job = &app.items[0].live.as_ref().unwrap().dl;
+            if job.snapshot().downloaded > previous + 65536 {
+                assert_eq!(job.speed_limit(), if first { cap } else { None });
+                break;
             }
-            assert!(start.elapsed()<Duration::from_secs(12));
+            assert!(start.elapsed() < Duration::from_secs(12));
             std::thread::sleep(Duration::from_millis(20));
         }
-        let mut settings=app.settings.clone();
-        if first {settings.make_unlimited()} else {settings.restore_limits()}
-        app.apply_options(settings);
-        let job=&app.items[0].live.as_ref().unwrap().dl;
-        assert_eq!(job.speed_limit(),if first {None}else{cap});
+        let mut settings = app.settings.clone();
         if first {
-            std::fs::write(dir.join("progress"),job.snapshot().downloaded.to_string()).unwrap();
+            settings.make_unlimited()
+        } else {
+            settings.restore_limits()
+        }
+        app.apply_options(settings);
+        let job = &app.items[0].live.as_ref().unwrap().dl;
+        assert_eq!(job.speed_limit(), if first { None } else { cap });
+        if first {
+            std::fs::write(dir.join("progress"), job.snapshot().downloaded.to_string()).unwrap();
             app.stop(1);
         }
-        if !first { app.exercise_reconnect(&ctx); }
+        if !first {
+            app.exercise_reconnect(&ctx);
+        }
         while app.items[0].live.is_some() {
             app.poll(&ctx);
-            assert!(start.elapsed()<Duration::from_secs(20));
+            assert!(start.elapsed() < Duration::from_secs(20));
             std::thread::sleep(Duration::from_millis(20));
         }
         if first {
-            store::save(app.next_id,&app.items,&app.list.layout(),&app.settings,&app.queues).unwrap();
+            store::save(
+                app.next_id,
+                &app.items,
+                &app.list.layout(),
+                &app.settings,
+                &app.queues,
+            )
+            .unwrap();
         } else {
-            assert_eq!(app.settings.speed_limit(),Some(128*1024));
-            let mut want=vec![0;2<<20];
-            content::fill(23,0,&mut want);
-            assert!(std::fs::read(file).unwrap()==want);
+            assert_eq!(app.settings.speed_limit(), Some(128 * 1024));
+            let mut want = vec![0; 2 << 20];
+            content::fill(23, 0, &mut want);
+            assert!(std::fs::read(file).unwrap() == want);
         }
         return;
     }
-    let server=rt.block_on(LabServer::start(Config{faults:Faults::parse("rate=1M").unwrap(),..Default::default()})).unwrap();
-    let temp=tempfile::tempdir().unwrap();
-    let dir=temp.path().join("data");
+    let server = rt
+        .block_on(LabServer::start(Config {
+            faults: Faults::parse("rate=1M").unwrap(),
+            ..Default::default()
+        }))
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("data");
     std::fs::create_dir(&dir).unwrap();
-    std::fs::write(dir.join("limit-test"),b"").unwrap();
-    let exe=temp.path().join("LimitTest.exe");
-    std::fs::copy(std::env::current_exe().unwrap(),&exe).unwrap();
-    for phase in ["first","resume"] {
-        assert!(std::process::Command::new(&exe).args(["--exact","app::live_limits_restart","--nocapture"])
-            .env("FASTIFY_LIMIT_PHASE",phase).env("MDM_OFFSCREEN","1").env("MDM_DATA_DIR",&dir)
-            .env("FASTIFY_TEST_URL",server.url("/gen/2M/check.bin?seed=23"))
-            .status().unwrap().success());
+    std::fs::write(dir.join("limit-test"), b"").unwrap();
+    let exe = temp.path().join("LimitTest.exe");
+    std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+    for phase in ["first", "resume"] {
+        assert!(
+            std::process::Command::new(&exe)
+                .args(["--exact", "app::live_limits_restart", "--nocapture"])
+                .env("FASTIFY_LIMIT_PHASE", phase)
+                .env("MDM_OFFSCREEN", "1")
+                .env("MDM_DATA_DIR", &dir)
+                .env("FASTIFY_TEST_URL", server.url("/gen/2M/check.bin?seed=23"))
+                .status()
+                .unwrap()
+                .success()
+        );
     }
 }

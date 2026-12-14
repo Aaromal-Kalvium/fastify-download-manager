@@ -220,7 +220,9 @@ pub fn bind_client(
         Route::Down { label } => Err(NetError::Down {
             label: label.clone(),
         }),
-        Route::Bound(b) if to_this_computer && b.loopback_too => Ok(builder.local_address(b.v4.map(std::net::IpAddr::V4))),
+        Route::Bound(b) if to_this_computer && b.loopback_too => {
+            Ok(builder.local_address(b.v4.map(std::net::IpAddr::V4)))
+        }
         Route::Bound(_) if to_this_computer => Ok(builder),
         Route::Bound(b) => {
             #[cfg(windows)]

@@ -825,7 +825,9 @@ async fn generated(
     headers: HeaderMap,
 ) -> Response {
     if peer.ip().to_string() == "127.0.0.3"
-        && query.as_deref().is_some_and(|q| q.ends_with("&stall-third=1"))
+        && query
+            .as_deref()
+            .is_some_and(|q| q.ends_with("&stall-third=1"))
     {
         tokio::time::sleep(std::time::Duration::from_secs(15)).await;
     }

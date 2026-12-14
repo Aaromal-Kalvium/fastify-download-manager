@@ -9,9 +9,14 @@ use std::time::{Duration, Instant};
 fn crashy() -> PathBuf {
     // Cargo layouts vary. Find the profile root for both deps/ and build/<id>/out/.
     let exe = std::env::current_exe().unwrap();
-    let profile = exe.ancestors().find(|p| p.file_name().is_some_and(|n| n == "deps" || n == "build"))
-        .and_then(|p|p.parent()).expect("Cargo profile directory");
-    profile.join("examples").join(format!("crashy{}", std::env::consts::EXE_SUFFIX))
+    let profile = exe
+        .ancestors()
+        .find(|p| p.file_name().is_some_and(|n| n == "deps" || n == "build"))
+        .and_then(|p| p.parent())
+        .expect("Cargo profile directory");
+    profile
+        .join("examples")
+        .join(format!("crashy{}", std::env::consts::EXE_SUFFIX))
 }
 
 /// Run crashy in `mode` and wait (up to 90 s: reading the dump's symbols takes a while in a

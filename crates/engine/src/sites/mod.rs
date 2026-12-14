@@ -115,9 +115,18 @@ pub(crate) fn read_page(at: &Url, page: &[u8]) -> PageSays {
 
 #[test]
 fn rendered_links() {
-    assert_eq!(page_files(&Url::parse("https://example.org/").unwrap(),"<button data-download-url='/asset'><button data-download-url='https://other.org/item'>"),vec!["https://example.org/asset"]);
-    let base=Url::parse("https://example.org/").unwrap();
-    assert_eq!(page_files(&base,"<a download href='/asset'>File</a>"),vec!["https://example.org/asset"]);
+    assert_eq!(
+        page_files(
+            &Url::parse("https://example.org/").unwrap(),
+            "<button data-download-url='/asset'><button data-download-url='https://other.org/item'>"
+        ),
+        vec!["https://example.org/asset"]
+    );
+    let base = Url::parse("https://example.org/").unwrap();
+    assert_eq!(
+        page_files(&base, "<a download href='/asset'>File</a>"),
+        vec!["https://example.org/asset"]
+    );
     let html = "<a href='https://example.org/a?x=1&amp;y=2'>file</a><a href='javascript:foo'>skip</a><a href='https://user@example.org/x'>skip</a>";
     assert_eq!(
         copied_links(html).unwrap(),
@@ -157,14 +166,27 @@ pub fn copied_links(html: &str) -> Result<Vec<String>, String> {
 pub fn page_files(base: &Url, page: &str) -> Vec<String> {
     let mut files = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    let links = crate::html::tags(page, "a").chain(crate::html::tags(page,"button"))
-        .map(|(_,tag)| (false,tag));
-    let media = ["audio","video","source"].into_iter()
-        .flat_map(|kind| crate::html::tags(page,kind)).map(|(_,tag)| (true,tag));
+    let links = crate::html::tags(page, "a")
+        .chain(crate::html::tags(page, "button"))
+        .map(|(_, tag)| (false, tag));
+    let media = ["audio", "video", "source"]
+        .into_iter()
+        .flat_map(|kind| crate::html::tags(page, kind))
+        .map(|(_, tag)| (true, tag));
     for (embedded, tag) in links.chain(media) {
-        let explicit=crate::html::attribute(tag,"data-download-url");
-        let download=explicit.is_some();
-        let Some(href)=explicit.or_else(|| if embedded { crate::html::attribute(tag,"src") } else { None }).or_else(||crate::html::attribute(tag,"data-href")).or_else(||crate::html::attribute(tag,"href")) else {
+        let explicit = crate::html::attribute(tag, "data-download-url");
+        let download = explicit.is_some();
+        let Some(href) = explicit
+            .or_else(|| {
+                if embedded {
+                    crate::html::attribute(tag, "src")
+                } else {
+                    None
+                }
+            })
+            .or_else(|| crate::html::attribute(tag, "data-href"))
+            .or_else(|| crate::html::attribute(tag, "href"))
+        else {
             continue;
         };
         let Ok(url) = base.join(crate::html::decode(&href).trim()) else {
@@ -175,28 +197,37 @@ pub fn page_files(base: &Url, page: &str) -> Vec<String> {
         }
         let path = url.path().to_ascii_lowercase();
         let ext = path.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
-        let file = download || crate::html::attribute(tag,"download").is_some() || matches!(
-            ext,
-            "rar"
-                | "zip"
-                | "7z"
-                | "gz"
-                | "xz"
-                | "bz2"
-                | "tar"
-                | "tgz"
-                | "iso"
-                | "pdf"
-                | "epub"
-                | "csv"
-                | "mp4"
-                | "mp3"
-                | "mkv"
-                | "flac" | "m4a" | "wav" | "ogg" | "webm" | "mov" | "opus"
-                | "jpg"
-                | "png"
-                | "webp"
-        ) || (ext.len() == 3 && ext.bytes().all(|b| b.is_ascii_digit()));
+        let file = download
+            || crate::html::attribute(tag, "download").is_some()
+            || matches!(
+                ext,
+                "rar"
+                    | "zip"
+                    | "7z"
+                    | "gz"
+                    | "xz"
+                    | "bz2"
+                    | "tar"
+                    | "tgz"
+                    | "iso"
+                    | "pdf"
+                    | "epub"
+                    | "csv"
+                    | "mp4"
+                    | "mp3"
+                    | "mkv"
+                    | "flac"
+                    | "m4a"
+                    | "wav"
+                    | "ogg"
+                    | "webm"
+                    | "mov"
+                    | "opus"
+                    | "jpg"
+                    | "png"
+                    | "webp"
+            )
+            || (ext.len() == 3 && ext.bytes().all(|b| b.is_ascii_digit()));
         if ((url.origin() == base.origin() && file) || hosted_page(&url))
             && seen.insert(url.to_string())
         {
@@ -420,7 +451,10 @@ pub(crate) fn hosted_page(at: &Url) -> bool {
 
 #[test]
 fn collects_public_direct_media_without_scripts_or_foreign_sources() {
-    let base=Url::parse("https://example.org/").unwrap();
-    let page="<audio src='/a.m4a'><video src='/b.webm'><source src='/b.webm'><source src='https://other.org/a.mp3'><source src='/live.m3u8'>";
-    assert_eq!(page_files(&base,page),vec!["https://example.org/a.m4a","https://example.org/b.webm"]);
+    let base = Url::parse("https://example.org/").unwrap();
+    let page = "<audio src='/a.m4a'><video src='/b.webm'><source src='/b.webm'><source src='https://other.org/a.mp3'><source src='/live.m3u8'>";
+    assert_eq!(
+        page_files(&base, page),
+        vec!["https://example.org/a.m4a", "https://example.org/b.webm"]
+    );
 }

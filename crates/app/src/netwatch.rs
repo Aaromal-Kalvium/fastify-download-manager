@@ -136,12 +136,17 @@ fn watch(shared: Arc<Mutex<Shared>>) {
 /// Only consider interfaces with a default route, excluding host-only networks.
 #[cfg(windows)]
 pub fn internet_adapters() -> Vec<mdm_engine::net::Adapter> {
-    let indices=crate::win32::default_route_indices();
-    adapters().into_iter().filter(|a|indices.contains(&a.index) &&
-        (!a.v4.is_empty() || !a.v6.is_empty())).collect()
+    let indices = crate::win32::default_route_indices();
+    adapters()
+        .into_iter()
+        .filter(|a| indices.contains(&a.index) && (!a.v4.is_empty() || !a.v6.is_empty()))
+        .collect()
 }
 
 #[cfg(not(windows))]
 pub fn internet_adapters() -> Vec<mdm_engine::net::Adapter> {
-    adapters().into_iter().filter(|a|!a.v4.is_empty() || !a.v6.is_empty()).collect()
+    adapters()
+        .into_iter()
+        .filter(|a| !a.v4.is_empty() || !a.v6.is_empty())
+        .collect()
 }

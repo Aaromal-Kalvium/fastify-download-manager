@@ -328,7 +328,7 @@ impl OptionsDialog {
                     7 => self.accounts(ui, o),
                     9 => self.regional(ui, o),
                     10 => self.archives(ui, o),
-                    12 => self.bonding_page(ui,o),
+                    12 => self.bonding_page(ui, o),
                     REMOTE_PAGE => self.remote_page(ui, o),
                     8 => self.sounds(ui, o),
                     _ => self.regional(ui, o),
@@ -419,57 +419,91 @@ impl OptionsDialog {
     // ---- pages --------------------------------------------------------------------------
 
     fn bonding_page(&mut self, ui: &mut Ui, o: Pos2) {
-        let mut panel=ui.new_child(egui::UiBuilder::new().max_rect(r(o,24.0,64.0,382.0,380.0))
-            .layout(egui::Layout::top_down(egui::Align::Min)));
-        panel.checkbox(&mut self.s.combine_networks,"Automatically combine available connections");
-        panel.checkbox(&mut self.s.auto_rebind,"Auto-resume when available networks change");
+        let mut panel = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(r(o, 24.0, 64.0, 382.0, 380.0))
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        panel.checkbox(
+            &mut self.s.combine_networks,
+            "Automatically combine available connections",
+        );
+        panel.checkbox(
+            &mut self.s.auto_rebind,
+            "Auto-resume when available networks change",
+        );
         panel.horizontal_wrapped(|ui| {
-            if ui.button("Unlimited speed and data").clicked() { self.s.make_unlimited(); }
+            if ui.button("Unlimited speed and data").clicked() {
+                self.s.make_unlimited();
+            }
             if self.s.saved_caps.is_some() && ui.button("Restore limits").clicked() {
                 self.s.restore_limits();
             }
         });
         panel.small("Unlimited also suspends saved file speed limits. Confirm with OK.");
         panel.small("Check to include. Click Unlimited to set a budget.");
-        let online = crate::netwatch::internet_adapters().into_iter()
-            .map(|a| a.name).collect::<std::collections::BTreeSet<_>>();
+        let online = crate::netwatch::internet_adapters()
+            .into_iter()
+            .map(|a| a.name)
+            .collect::<std::collections::BTreeSet<_>>();
         let mut names = online.clone();
         names.extend(self.s.adapter_budget_mib.keys().cloned());
         names.extend(self.s.bonding_exclusions.iter().cloned());
         if let Some(saved) = &self.s.saved_caps {
             names.extend(saved.0.keys().cloned());
         }
-        egui::ScrollArea::vertical().max_height(136.0).show(&mut panel,|ui|{
-            for name in names {
-                ui.horizontal_wrapped(|ui|{
-                    let mut on = !self.s.bonding_exclusions.contains(&name);
-                    if ui.checkbox(&mut on, &name).changed() {
-                        if on { self.s.bonding_exclusions.retain(|n| n != &name); }
-                        else { self.s.bonding_exclusions.push(name.clone()); }
-                    }
-                    if !online.contains(&name) { ui.small("Offline"); }
-                    let mut period = self.s.period(&name);
-                    let budget = self.s.adapter_budget_mib.entry(name.clone()).or_default();
-                    if *budget == 0 {
-                        if ui.button("Unlimited").on_hover_text("Start with 1024 MiB and edit the amount").clicked() {
-                            *budget = 1024;
+        egui::ScrollArea::vertical()
+            .max_height(136.0)
+            .show(&mut panel, |ui| {
+                for name in names {
+                    ui.horizontal_wrapped(|ui| {
+                        let mut on = !self.s.bonding_exclusions.contains(&name);
+                        if ui.checkbox(&mut on, &name).changed() {
+                            if on {
+                                self.s.bonding_exclusions.retain(|n| n != &name);
+                            } else {
+                                self.s.bonding_exclusions.push(name.clone());
+                            }
                         }
-                    } else {
-                        ui.add(egui::DragValue::new(budget).range(0..=10000000).suffix(" MiB"));
-                        let labels = ["Session","Daily","Monthly"];
-                        egui::ComboBox::from_id_salt(("period",name.as_str()))
-                            .width(78.).selected_text(labels[period as usize]).show_ui(ui, |ui| {
-                                for (i,label) in labels.iter().enumerate() {
-                                    ui.selectable_value(&mut period,i as u8,*label);
-                                }
-                            });
-                        self.s.adapter_period.insert(name.clone(),period);
-                        if ui.button("Remove cap").clicked() { *budget = 0; }
-                    }
-                });
-            }
-        });
-        if panel.button("Include all adapters").clicked(){ self.s.bonding_exclusions.clear(); }
+                        if !online.contains(&name) {
+                            ui.small("Offline");
+                        }
+                        let mut period = self.s.period(&name);
+                        let budget = self.s.adapter_budget_mib.entry(name.clone()).or_default();
+                        if *budget == 0 {
+                            if ui
+                                .button("Unlimited")
+                                .on_hover_text("Start with 1024 MiB and edit the amount")
+                                .clicked()
+                            {
+                                *budget = 1024;
+                            }
+                        } else {
+                            ui.add(
+                                egui::DragValue::new(budget)
+                                    .range(0..=10000000)
+                                    .suffix(" MiB"),
+                            );
+                            let labels = ["Session", "Daily", "Monthly"];
+                            egui::ComboBox::from_id_salt(("period", name.as_str()))
+                                .width(78.)
+                                .selected_text(labels[period as usize])
+                                .show_ui(ui, |ui| {
+                                    for (i, label) in labels.iter().enumerate() {
+                                        ui.selectable_value(&mut period, i as u8, *label);
+                                    }
+                                });
+                            self.s.adapter_period.insert(name.clone(), period);
+                            if ui.button("Remove cap").clicked() {
+                                *budget = 0;
+                            }
+                        }
+                    });
+                }
+            });
+        if panel.button("Include all adapters").clicked() {
+            self.s.bonding_exclusions.clear();
+        }
         panel.label("Keep one included adapter unlimited. Set before starting. Budgets count accepted file bytes. Phone or ISP usage can be higher.");
     }
 
@@ -4031,9 +4065,7 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
         (3, crate::i18n::mark("Downloads"), 241.0, 330.0, 260.0),
         // i18n: tab title: connection settings
         (4, crate::i18n::mark("Connection"), 330.0, 419.0, 349.0),
-        (
-            12, "Bonding", 335.0, 380.0, 349.0,
-        ),
+        (12, "Bonding", 335.0, 380.0, 349.0),
         (
             REMOTE_PAGE,
             // i18n: tab title: control MDM from a phone or another computer on the local network

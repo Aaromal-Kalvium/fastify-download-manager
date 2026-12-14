@@ -62,14 +62,20 @@ impl DebridAccount {
 #[serde(default)]
 pub struct Settings {
     pub combine_networks: bool,
-    pub adapter_budget_mib: std::collections::BTreeMap<String,u64>,
-    pub adapter_period: std::collections::BTreeMap<String,u8>,
-    pub saved_periods: Option<(std::collections::BTreeMap<String,u8>,bool,bool)>,
+    pub adapter_budget_mib: std::collections::BTreeMap<String, u64>,
+    pub adapter_period: std::collections::BTreeMap<String, u8>,
+    pub saved_periods: Option<(std::collections::BTreeMap<String, u8>, bool, bool)>,
     pub unlimited_action: u64,
-    pub saved_caps: Option<(std::collections::BTreeMap<String,u64>, bool, bool, bool, bool)>,
-    pub daily_budget:bool,
-    pub monthly_budget:bool,
-    pub auto_rebind:bool,
+    pub saved_caps: Option<(
+        std::collections::BTreeMap<String, u64>,
+        bool,
+        bool,
+        bool,
+        bool,
+    )>,
+    pub daily_budget: bool,
+    pub monthly_budget: bool,
+    pub auto_rebind: bool,
     pub bonding_exclusions: Vec<String>,
     /// Downloads → Speed Limiter → Turn on / Turn off.
     pub speed_limit_on: bool,
@@ -343,37 +349,60 @@ pub const BROWSERS: [&str; 12] = [
 
 impl Settings {
     pub fn period(&self, name: &str) -> u8 {
-        self.adapter_period.get(name).copied().unwrap_or(
-            if self.monthly_budget {2} else {u8::from(self.daily_budget)}
-        ).min(2)
+        self.adapter_period
+            .get(name)
+            .copied()
+            .unwrap_or(if self.monthly_budget {
+                2
+            } else {
+                u8::from(self.daily_budget)
+            })
+            .min(2)
     }
 
     pub fn unlimited(&self) -> bool {
-        !self.global_limit_on && !self.speed_limit_on && !self.limits_on && self.adapter_budget_mib.values().all(|n| *n == 0)
+        !self.global_limit_on
+            && !self.speed_limit_on
+            && !self.limits_on
+            && self.adapter_budget_mib.values().all(|n| *n == 0)
     }
 
     pub fn make_unlimited(&mut self) {
         self.unlimited_action = self.unlimited_action.wrapping_add(1);
         if self.saved_caps.is_none() || !self.unlimited() || self.limiter_on_startup {
-            self.saved_periods = Some((self.adapter_period.clone(),self.limiter_on_startup,self.global_limit_on));
-            self.global_limit_on=false;
+            self.saved_periods = Some((
+                self.adapter_period.clone(),
+                self.limiter_on_startup,
+                self.global_limit_on,
+            ));
+            self.global_limit_on = false;
             self.limiter_on_startup = false;
-            self.saved_caps = Some((std::mem::take(&mut self.adapter_budget_mib),
-                self.daily_budget, self.monthly_budget, self.speed_limit_on, self.limits_on));
+            self.saved_caps = Some((
+                std::mem::take(&mut self.adapter_budget_mib),
+                self.daily_budget,
+                self.monthly_budget,
+                self.speed_limit_on,
+                self.limits_on,
+            ));
             self.speed_limit_on = false;
             self.limits_on = false;
         }
     }
 
     pub fn restore_limits(&mut self) {
-        if let Some((periods,startup,global)) = self.saved_periods.take() {
+        if let Some((periods, startup, global)) = self.saved_periods.take() {
             self.adapter_period = periods;
-            self.global_limit_on=global;
+            self.global_limit_on = global;
             self.limiter_on_startup = startup;
         }
         if let Some(saved) = self.saved_caps.take() {
-            (self.adapter_budget_mib, self.daily_budget, self.monthly_budget,
-                self.speed_limit_on, self.limits_on) = saved;
+            (
+                self.adapter_budget_mib,
+                self.daily_budget,
+                self.monthly_budget,
+                self.speed_limit_on,
+                self.limits_on,
+            ) = saved;
         }
     }
 
@@ -392,7 +421,15 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             combine_networks: true,
-            adapter_period:Default::default(),saved_periods:None,unlimited_action:0,saved_caps:None,adapter_budget_mib:Default::default(),monthly_budget:false,daily_budget:false,auto_rebind:true,bonding_exclusions: Vec::new(),
+            adapter_period: Default::default(),
+            saved_periods: None,
+            unlimited_action: 0,
+            saved_caps: None,
+            adapter_budget_mib: Default::default(),
+            monthly_budget: false,
+            daily_budget: false,
+            auto_rebind: true,
+            bonding_exclusions: Vec::new(),
             speed_limit_on: false,
             speed_limit_kb: 10,
             limiter_on_startup: false,
@@ -1385,14 +1422,17 @@ fn unlimited_roundtrip() {
     s.speed_limit_on = true;
     s.limits_on = true;
     s.monthly_budget = true;
-    s.adapter_period.insert("USB".into(),1);
-    s.adapter_period.insert("Wi-Fi".into(),0);
+    s.adapter_period.insert("USB".into(), 1);
+    s.adapter_period.insert("Wi-Fi".into(), 0);
     s.make_unlimited();
     s.make_unlimited();
     let mut s: Settings = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     assert!(s.adapter_budget_mib.is_empty() && !s.limits_on && s.speed_limit().is_none());
     s.restore_limits();
-    assert_eq!((s.period("USB"),s.period("Wi-Fi"),s.period("legacy")), (1,0,2));
-    assert_eq!(s.adapter_budget_mib["USB"],4096);
+    assert_eq!(
+        (s.period("USB"), s.period("Wi-Fi"), s.period("legacy")),
+        (1, 0, 2)
+    );
+    assert_eq!(s.adapter_budget_mib["USB"], 4096);
     assert!(s.speed_limit_on && s.limits_on && s.monthly_budget);
 }

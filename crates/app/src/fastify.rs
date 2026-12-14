@@ -133,17 +133,31 @@ fn add_layout(ui: &mut Ui, size: egui::Vec2, body: impl FnOnce(&mut Ui) -> bool)
     ui.spacing_mut().button_padding = egui::vec2(10., 6.);
     ui.label(RichText::new("Add download").size(20.).strong());
     ui.separator();
-    let ready = ScrollArea::vertical().id_salt("add-body")
-        .max_height((size.y - 166.).max(32.)).min_scrolled_height(20.)
-        .auto_shrink([false, true]).show(ui, body).inner;
+    let ready = ScrollArea::vertical()
+        .id_salt("add-body")
+        .max_height((size.y - 166.).max(32.))
+        .min_scrolled_height(20.)
+        .auto_shrink([false, true])
+        .show(ui, body)
+        .inner;
     ui.separator();
     ui.horizontal_wrapped(|ui| {
         let cancel = ui.button("Cancel").clicked();
-        let label = if width < 360. { "Review links" } else { "Review and choose folder" };
-        let review = ui.add_enabled(ready, egui::Button::new(RichText::new(label).color(Color32::WHITE))
-            .fill(Color32::from_rgb(0, 81, 213))).clicked();
+        let label = if width < 360. {
+            "Review links"
+        } else {
+            "Review and choose folder"
+        };
+        let review = ui
+            .add_enabled(
+                ready,
+                egui::Button::new(RichText::new(label).color(Color32::WHITE))
+                    .fill(Color32::from_rgb(0, 81, 213)),
+            )
+            .clicked();
         (review, cancel)
-    }).inner
+    })
+    .inner
 }
 
 fn link_editor(ui: &mut egui::Ui, links: &mut String, height: f32) {
@@ -217,7 +231,8 @@ use std::sync::{
 type Counts = (Vec<String>, Arc<[AtomicU64]>);
 #[derive(Default)]
 pub(super) struct Dashboard {
-    pub(super) active_caps: std::collections::HashMap<u64, std::collections::HashMap<String,(u64,u8)>>,
+    pub(super) active_caps:
+        std::collections::HashMap<u64, std::collections::HashMap<String, (u64, u8)>>,
     compact_inspector: bool,
     graph: Option<u64>,
     pub(super) reservations: std::collections::HashMap<String, Arc<AtomicU64>>,
@@ -316,7 +331,7 @@ fn card(selected: bool) -> Frame {
 }
 impl App {
     pub(super) fn budget_hit(&self, name: &str) -> bool {
-        if self.settings.period(name)==1 || self.settings.period(name)==2 {
+        if self.settings.period(name) == 1 || self.settings.period(name) == 2 {
             let limit = self
                 .settings
                 .adapter_budget_mib
@@ -324,7 +339,8 @@ impl App {
                 .copied()
                 .unwrap_or(0);
 
-            return limit > 0 && calendar_used(name,self.settings.period(name)==2) / 1048576 >= limit;
+            return limit > 0
+                && calendar_used(name, self.settings.period(name) == 2) / 1048576 >= limit;
         }
         self.dashboard.exhausted(
             name,
@@ -375,7 +391,14 @@ impl App {
     }
 
     fn reconcile_routes(&mut self, desired: std::collections::BTreeSet<String>, changed: bool) {
-        let can_start = desired.iter().any(|n| self.settings.adapter_budget_mib.get(n).copied().unwrap_or(0)==0);
+        let can_start = desired.iter().any(|n| {
+            self.settings
+                .adapter_budget_mib
+                .get(n)
+                .copied()
+                .unwrap_or(0)
+                == 0
+        });
         for id in self.dashboard.rebinding.clone() {
             if self.item(id).is_some_and(|i| i.live.is_some()) {
                 continue;
@@ -407,8 +430,17 @@ impl App {
             let mut limit = None;
             for name in names {
                 if self.budget_hit(name) {
-                    let cap = (self.settings.adapter_budget_mib[name], self.settings.period(name));
-                    if self.dashboard.active_caps.get(&i.id).and_then(|m| m.get(name)) != Some(&cap) {
+                    let cap = (
+                        self.settings.adapter_budget_mib[name],
+                        self.settings.period(name),
+                    );
+                    if self
+                        .dashboard
+                        .active_caps
+                        .get(&i.id)
+                        .and_then(|m| m.get(name))
+                        != Some(&cap)
+                    {
                         limit = Some(name);
                     }
                 } else {
@@ -417,10 +449,7 @@ impl App {
             }
             let resume = i.resumable == Some(true);
             if limit.is_some()
-                || (changed
-                    && self.settings.auto_rebind
-                    && resume
-                    && active != desired)
+                || (changed && self.settings.auto_rebind && resume && active != desired)
             {
                 changes.push((i.id, resume, limit.cloned()));
             }
@@ -496,7 +525,9 @@ impl App {
                     .fit_to_exact_size(egui::vec2(29.0, 29.0)),
             );
             ui.label(heading("Fastify"));
-            if area.width() >= 880.0 { ui.label("Download & Bonding Manager"); }
+            if area.width() >= 880.0 {
+                ui.label("Download & Bonding Manager");
+            }
             ui.small(format!("Preview {}", super::preview::VERSION.trim()));
             if super::preview::pending() && ui.button("Check local update").clicked() {
                 command = Some((Cmd::CheckUpdates, None));
@@ -547,7 +578,7 @@ impl App {
                     }
                 }
                 if ui.button("Fastify releases").clicked() {
-                    crate::launch::open(format!("{}/releases",crate::help::REPO));
+                    crate::launch::open(format!("{}/releases", crate::help::REPO));
                     ui.close();
                 }
                 if ui.button("Report a Fastify issue").clicked() {
@@ -638,13 +669,17 @@ impl App {
             if *limit > 0 {
                 ui.small(format!(
                     "{name} · {} {:.2} / {limit} MiB",
-                    if self.settings.period(name)==2 {"used this month"} else if self.settings.period(name)==1 {
+                    if self.settings.period(name) == 2 {
+                        "used this month"
+                    } else if self.settings.period(name) == 1 {
                         "used today"
                     } else {
                         "session"
                     },
-                    (if self.settings.period(name)==2 {calendar_used(name,true)} else if self.settings.period(name)==1 {
-                        calendar_used(name,false)
+                    (if self.settings.period(name) == 2 {
+                        calendar_used(name, true)
+                    } else if self.settings.period(name) == 1 {
+                        calendar_used(name, false)
                     } else {
                         self.dashboard.used(name)
                     }) as f64
@@ -761,7 +796,11 @@ impl App {
         if !split {
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.dashboard.compact_inspector, false, "Transfers");
-                ui.selectable_value(&mut self.dashboard.compact_inspector, true, "Bonding inspector");
+                ui.selectable_value(
+                    &mut self.dashboard.compact_inspector,
+                    true,
+                    "Bonding inspector",
+                );
             });
         }
         let inspector_only = !split && self.dashboard.compact_inspector;
@@ -1414,85 +1453,123 @@ fn ledger_grant(
 
 use mdm_engine::download::PayloadGrant;
 
-pub(super) fn daily_grant(name:&str,limit:u64,wanted:u64)->Option<PayloadGrant>{
-    calendar(false)?.grant(name,limit,wanted)
+pub(super) fn daily_grant(name: &str, limit: u64, wanted: u64) -> Option<PayloadGrant> {
+    calendar(false)?.grant(name, limit, wanted)
 }
-pub(super) fn monthly_grant(name:&str,limit:u64,wanted:u64)->Option<PayloadGrant>{
-    calendar(true)?.grant(name,limit,wanted)
+pub(super) fn monthly_grant(name: &str, limit: u64, wanted: u64) -> Option<PayloadGrant> {
+    calendar(true)?.grant(name, limit, wanted)
 }
 
-fn calendar_used(name:&str,monthly:bool)->u64 {
-    calendar(monthly).and_then(|account| account.ledger.lock().ok()
-        .map(|ledger| ledger.get(name).copied().unwrap_or(0))).unwrap_or(u64::MAX)
+fn calendar_used(name: &str, monthly: bool) -> u64 {
+    calendar(monthly)
+        .and_then(|account| {
+            account
+                .ledger
+                .lock()
+                .ok()
+                .map(|ledger| ledger.get(name).copied().unwrap_or(0))
+        })
+        .unwrap_or(u64::MAX)
 }
-fn period_key(date:chrono::NaiveDate,monthly:bool)->String{
-    date.format(if monthly{"%Y-%m"}else{"%Y-%m-%d"}).to_string()
+fn period_key(date: chrono::NaiveDate, monthly: bool) -> String {
+    date.format(if monthly { "%Y-%m" } else { "%Y-%m-%d" })
+        .to_string()
 }
 #[test]
-fn month_rollover(){
-    let key=|s:&str|period_key(s.parse().unwrap(),true);
-    assert_eq!(key("2024-02-01"),key("2024-02-29"));
-    assert_ne!(key("2024-02-29"),key("2024-03-01"));
+fn month_rollover() {
+    let key = |s: &str| period_key(s.parse().unwrap(), true);
+    assert_eq!(key("2024-02-01"), key("2024-02-29"));
+    assert_ne!(key("2024-02-29"), key("2024-03-01"));
 }
 struct Account {
     path: std::path::PathBuf,
     ledger: std::sync::Mutex<Ledger>,
-    reserved: std::sync::Mutex<std::collections::HashMap<String,Arc<AtomicU64>>>,
+    reserved: std::sync::Mutex<std::collections::HashMap<String, Arc<AtomicU64>>>,
 }
 
 impl Account {
     fn open(path: std::path::PathBuf) -> Option<Arc<Self>> {
         let ledger: Ledger = match std::fs::read(&path) {
             Ok(data) => serde_json::from_slice(&data).ok()?,
-            Err(e) if e.kind()==std::io::ErrorKind::NotFound => Ledger::new(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ledger::new(),
             Err(_) => return None,
         };
-        let reserved = ledger.iter().map(|(n,v)|(n.clone(),Arc::new(AtomicU64::new(*v)))).collect();
-        Some(Arc::new(Self { path, ledger:std::sync::Mutex::new(ledger),
-            reserved:std::sync::Mutex::new(reserved) }))
+        let reserved = ledger
+            .iter()
+            .map(|(n, v)| (n.clone(), Arc::new(AtomicU64::new(*v))))
+            .collect();
+        Some(Arc::new(Self {
+            path,
+            ledger: std::sync::Mutex::new(ledger),
+            reserved: std::sync::Mutex::new(reserved),
+        }))
     }
 
-    fn grant(self: Arc<Self>, name:&str, limit:u64, wanted:u64) -> Option<PayloadGrant> {
-        let name=name.to_owned();
-        let spent=self.reserved.lock().ok()?.entry(name.clone()).or_default().clone();
+    fn grant(self: Arc<Self>, name: &str, limit: u64, wanted: u64) -> Option<PayloadGrant> {
+        let name = name.to_owned();
+        let spent = self
+            .reserved
+            .lock()
+            .ok()?
+            .entry(name.clone())
+            .or_default()
+            .clone();
         // Capture the original period even if the request crosses midnight.
-        PayloadGrant::reserve(spent,limit,wanted,Some(Box::new(move |bytes| {
-            let mut ledger=self.ledger.lock().map_err(|_|std::io::Error::other("Budget unavailable"))?;
-            ledger_grant(&self.path,&mut ledger,&name,u64::MAX,bytes,0)?;
-            Ok(())
-        })))
+        PayloadGrant::reserve(
+            spent,
+            limit,
+            wanted,
+            Some(Box::new(move |bytes| {
+                let mut ledger = self
+                    .ledger
+                    .lock()
+                    .map_err(|_| std::io::Error::other("Budget unavailable"))?;
+                ledger_grant(&self.path, &mut ledger, &name, u64::MAX, bytes, 0)?;
+                Ok(())
+            })),
+        )
     }
 }
 
-fn calendar(monthly:bool)->Option<Arc<Account>> {
+fn calendar(monthly: bool) -> Option<Arc<Account>> {
     static ACCOUNTS: std::sync::Mutex<Vec<Arc<Account>>> = std::sync::Mutex::new(Vec::new());
-    let path=mdm_ipc::data_dir()?.join(format!("ranges-{}.json",period_key(chrono::Local::now().date_naive(),monthly)));
-    let mut accounts=ACCOUNTS.lock().ok()?;
-    if let Some(account)=accounts.iter().find(|a|a.path==path) { return Some(account.clone()); }
-    let account=Account::open(path)?;
+    let path = mdm_ipc::data_dir()?.join(format!(
+        "ranges-{}.json",
+        period_key(chrono::Local::now().date_naive(), monthly)
+    ));
+    let mut accounts = ACCOUNTS.lock().ok()?;
+    if let Some(account) = accounts.iter().find(|a| a.path == path) {
+        return Some(account.clone());
+    }
+    let account = Account::open(path)?;
     accounts.push(account.clone());
     Some(account)
 }
 
 #[test]
 fn concurrent_partial_budget_survives_restart() {
-    let dir=tempfile::tempdir().unwrap();
-    let path=dir.path().join("day.json");
-    let account=Account::open(path.clone()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("day.json");
+    let account = Account::open(path.clone()).unwrap();
     std::thread::scope(|s| {
         for _ in 0..8 {
-            let account=account.clone();
-            s.spawn(move || account.grant("USB",800,100).unwrap().accept(25).unwrap());
+            let account = account.clone();
+            s.spawn(move || account.grant("USB", 800, 100).unwrap().accept(25).unwrap());
         }
     });
-    let pending=account.clone().grant("USB",800,600).unwrap();
-    assert!(account.grant("USB",800,1).is_none());
+    let pending = account.clone().grant("USB", 800, 600).unwrap();
+    assert!(account.grant("USB", 800, 1).is_none());
     // Disk contains only delivered bytes even before the pending worker exits.
-    let restored=Account::open(path).unwrap();
-    assert_eq!(restored.ledger.lock().unwrap()["USB"],200);
+    let restored = Account::open(path).unwrap();
+    assert_eq!(restored.ledger.lock().unwrap()["USB"], 200);
     drop(pending);
-    restored.clone().grant("USB",800,600).unwrap().accept(600).unwrap();
-    assert!(restored.grant("USB",800,1).is_none());
+    restored
+        .clone()
+        .grant("USB", 800, 600)
+        .unwrap()
+        .accept(600)
+        .unwrap();
+    assert!(restored.grant("USB", 800, 1).is_none());
 }
 
 #[test]
@@ -1511,50 +1588,87 @@ fn daily_restart() {
 }
 #[test]
 fn compact_review_footer_fits() {
-    for (w,h) in [(360.,320.),(520.,400.),(800.,600.),(1280.,720.)] {
+    for (w, h) in [(360., 320.), (520., 400.), (800., 600.), (1280., 720.)] {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w,h));
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
         let mut links = format!("https://example.org/{}.zip\n", "x".repeat(110)).repeat(500);
         let mut rect = screen;
         for _ in 0..3 {
-            let mut out = ctx.run_ui(egui::RawInput { screen_rect:Some(screen), ..Default::default() }, |_| {
-                rect = egui::Modal::new(egui::Id::new("test-add")).frame(card(false)).show(&ctx, |ui| {
-                    add_layout(ui, screen.size(), |ui| {
-                        ui.label("Multiple connections and long validation messages. ".repeat(40));
-                        link_editor(ui,&mut links,180.);
-                        true
-                    });
-                }).response.rect;
-            });
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |_| {
+                    rect = egui::Modal::new(egui::Id::new("test-add"))
+                        .frame(card(false))
+                        .show(&ctx, |ui| {
+                            add_layout(ui, screen.size(), |ui| {
+                                ui.label(
+                                    "Multiple connections and long validation messages. "
+                                        .repeat(40),
+                                );
+                                link_editor(ui, &mut links, 180.);
+                                true
+                            });
+                        })
+                        .response
+                        .rect;
+                },
+            );
             out.textures_delta.clear();
         }
-        assert!(screen.expand(1.).contains_rect(rect), "{screen:?} vs {rect:?}");
+        assert!(
+            screen.expand(1.).contains_rect(rect),
+            "{screen:?} vs {rect:?}"
+        );
     }
 }
 #[cfg(test)]
 impl super::App {
     pub(super) fn check_compact_paste(&mut self, ctx: &egui::Context) {
         crate::theme::interface_fonts(ctx);
-        let links=(0..500).map(|i|format!("https://example.org/{i}/{}.zip","x".repeat(100))).collect::<Vec<_>>().join("\n");
+        let links = (0..500)
+            .map(|i| format!("https://example.org/{i}/{}.zip", "x".repeat(100)))
+            .collect::<Vec<_>>()
+            .join("\n");
         self.dashboard.paste_links(&links);
-        for (w,h) in [(900.,600.),(600.,300.),(400.,350.)] {
-            let screen=egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(w,h));
+        for (w, h) in [(900., 600.), (600., 300.), (400., 350.)] {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
             for pass in 0..4 {
-                let mut out=ctx.run_ui(egui::RawInput{screen_rect:Some(screen),..Default::default()},|ui|self.fastify_home(ui,screen));
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| self.fastify_home(ui, screen),
+                );
                 out.textures_delta.clear();
-                if pass==3 {
-                    for label in ["Cancel",if w<410. {"Review links"}else{"Review and choose folder"}] {
-                        assert!(out.shapes.iter().any(|s|match &s.shape {
-                            egui::Shape::Text(t) if t.galley.text()==label =>
-                                screen.intersect(s.clip_rect).expand(1.).contains_rect(egui::Rect::from_min_size(t.pos,t.galley.size())),
-                            _=>false
-                        }),"missing {label} at {w}x{h}");
+                if pass == 3 {
+                    for label in [
+                        "Cancel",
+                        if w < 410. {
+                            "Review links"
+                        } else {
+                            "Review and choose folder"
+                        },
+                    ] {
+                        assert!(
+                            out.shapes.iter().any(|s| match &s.shape {
+                                egui::Shape::Text(t) if t.galley.text() == label =>
+                                    screen.intersect(s.clip_rect).expand(1.).contains_rect(
+                                        egui::Rect::from_min_size(t.pos, t.galley.size())
+                                    ),
+                                _ => false,
+                            }),
+                            "missing {label} at {w}x{h}"
+                        );
                     }
                 }
             }
         }
-        assert_eq!(self.dashboard.links.lines().count(),500);
-        self.dashboard.adding=false;
+        assert_eq!(self.dashboard.links.lines().count(), 500);
+        self.dashboard.adding = false;
     }
 }
 
@@ -1563,35 +1677,47 @@ impl super::App {
     pub(super) fn exercise_reconnect(&mut self, ctx: &egui::Context) {
         for _ in 0..2 {
             self.poll(ctx);
-            assert_eq!(self.items[0].resumable,Some(true));
-            self.settings.combine_networks=true;
+            assert_eq!(self.items[0].resumable, Some(true));
+            self.settings.combine_networks = true;
             self.dashboard.available.clear();
-            self.dashboard.route_check=Some(std::time::Instant::now());
-            self.dashboard.bytes.insert(1,(vec!["Wi-Fi".into()],vec![AtomicU64::new(0)].into()));
-            self.settings.adapter_budget_mib.insert("USB".into(),2);
-            self.dashboard.retired.insert("USB".into(),2<<20);
-            self.dashboard.bytes.insert(1,(vec!["Wi-Fi".into(),"USB".into()],
-                vec![AtomicU64::new(0),AtomicU64::new(0)].into()));
-            self.dashboard.active_caps.insert(1,[("USB".to_string(),(2,0))].into());
-            self.reconcile_routes(["Wi-Fi".to_string()].into(),true);
-            assert!(!self.dashboard.rebinding.contains(&1),"reserved range cancelled");
+            self.dashboard.route_check = Some(std::time::Instant::now());
+            self.dashboard
+                .bytes
+                .insert(1, (vec!["Wi-Fi".into()], vec![AtomicU64::new(0)].into()));
+            self.settings.adapter_budget_mib.insert("USB".into(), 2);
+            self.dashboard.retired.insert("USB".into(), 2 << 20);
+            self.dashboard.bytes.insert(
+                1,
+                (
+                    vec!["Wi-Fi".into(), "USB".into()],
+                    vec![AtomicU64::new(0), AtomicU64::new(0)].into(),
+                ),
+            );
+            self.dashboard
+                .active_caps
+                .insert(1, [("USB".to_string(), (2, 0))].into());
+            self.reconcile_routes(["Wi-Fi".to_string()].into(), true);
+            assert!(
+                !self.dashboard.rebinding.contains(&1),
+                "reserved range cancelled"
+            );
             self.settings.adapter_budget_mib.remove("USB");
-            self.reconcile_routes(Default::default(),true);
-            let start=std::time::Instant::now();
+            self.reconcile_routes(Default::default(), true);
+            let start = std::time::Instant::now();
             while self.items[0].live.is_some() {
                 self.poll(ctx);
-                assert!(start.elapsed().as_secs()<2);
+                assert!(start.elapsed().as_secs() < 2);
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            self.reconcile_routes(Default::default(),true);
+            self.reconcile_routes(Default::default(), true);
             assert!(self.dashboard.rebinding.contains(&1));
             // Keep the actual HTTP request on loopback. Only adapter discovery is simulated.
-            self.settings.combine_networks=false;
-            self.reconcile_routes(["Wi-Fi".to_owned()].into(),true);
-            let job=&self.items[0].live.as_ref().unwrap().dl;
-            let before=job.snapshot().downloaded;
-            while job.snapshot().downloaded<=before+32768 {
-                assert!(start.elapsed().as_secs()<5);
+            self.settings.combine_networks = false;
+            self.reconcile_routes(["Wi-Fi".to_owned()].into(), true);
+            let job = &self.items[0].live.as_ref().unwrap().dl;
+            let before = job.snapshot().downloaded;
+            while job.snapshot().downloaded <= before + 32768 {
+                assert!(start.elapsed().as_secs() < 5);
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
