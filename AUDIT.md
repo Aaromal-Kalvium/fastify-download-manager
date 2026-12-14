@@ -1,10 +1,10 @@
-# Fastify source review · 14 December 2026
+# RillFetch source review · 14 December 2026
 
 ## Scope
 
 This historical report describes the local snapshot before GitHub publication. For current reporting and contribution instructions see SECURITY.md and CONTRIBUTING.md.
 
-This is a private working candidate based on Fastify Preview 13. It contains changes after the installed build. No update package or release was published. The primary Cargo workspace is GPL-3.0-or-later and preserves the original MDM credits, license, upstream documentation and bundled asset notices. The base directory did not include Git history.
+This is a private working candidate based on RillFetch Preview 13. It contains changes after the installed build. No update package or release was published. The primary Cargo workspace is GPL-3.0-or-later and preserves the original MDM credits, license, upstream documentation and bundled asset notices. The base directory did not include Git history.
 
 ## Dependency and artwork evidence
 
@@ -16,9 +16,9 @@ VULNERABILITIES.md records the known-advisory checks and the residual risks. Rev
 
 ## Repository and privacy
 
-The private GitHub repository is configured for bug reports, crash reports, a security policy and categorized release notes. The source candidate points to the new issue forms and Releases page. The inherited MDM help site, upstream credits and sponsorship links remain separate. No online Fastify installer or auto-publishing workflow has been enabled. Private repository access is needed to use the GitHub links. A private repository has no dedicated confidential reporting channel in this setup. Follow SECURITY.md.
+The private GitHub repository is configured for bug reports, crash reports, a security policy and categorized release notes. The source candidate points to the new issue forms and Releases page. The inherited MDM help site, upstream credits and sponsorship links remain separate. No online RillFetch installer or auto-publishing workflow has been enabled. Private repository access is needed to use the GitHub links. A private repository has no dedicated confidential reporting channel in this setup. Follow SECURITY.md.
 
-The source packer checks selected path, binary and credential patterns. The public GitHub repository identifier is permitted. Two synthetic localhost credentials in upstream proxy tests and an updater fixture with two short text placeholders were inspected individually. The staged tree has no production profile, executable, signing selector or private key. tools/fastify-public.xml is the update verification public key. A pattern scan cannot detect every possible secret.
+The source packer checks selected path, binary and credential patterns. The public GitHub repository identifier is permitted. Two synthetic localhost credentials in upstream proxy tests and an updater fixture with two short text placeholders were inspected individually. The staged tree has no production profile, executable, signing selector or private key. tools/rillfetch-public.xml is the update verification public key. A pattern scan cannot detect every possible secret.
 
 Run python tools/check_source.py before packaging. With --pack it writes a new sibling archive, reads back every entry against its source SHA-256 and writes a separate digest. Move the previous archive aside before creating another with the same name. Do not distribute the unreviewed older archive.
 

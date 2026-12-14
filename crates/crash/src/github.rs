@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-pub const REPO: &str = "Aaromal-Kalvium/fastify-download-manager";
+pub const REPO: &str = "Aaromal-Kalvium/rillfetch-download-manager";
 
 /// GitHub turns away very long addresses: the form's address is kept under this, the report cut
 /// to fit (the full one goes in as the attached file).

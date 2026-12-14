@@ -26,8 +26,8 @@ fn main() {
         println!("cargo:rerun-if-changed=assets/icons/app/mdm.ico");
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icons/app/mdm.ico")
-            .set("ProductName", "Fastify")
-            .set("FileDescription", "Fastify Download Manager")
+            .set("ProductName", "RillFetch")
+            .set("FileDescription", "RillFetch Download Manager")
             .set("CompanyName", "Ahmed Nefzaoui")
             .set(
                 "LegalCopyright",

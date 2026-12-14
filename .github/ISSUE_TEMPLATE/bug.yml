@@ -1,16 +1,16 @@
-# The bug report form. Fastify's Help -> Report a problem opens it with the text fields filled in
+# The bug report form. RillFetch's Help -> Report a problem opens it with the text fields filled in
 # (crates/app/src/help.rs: the ids below are the URL's parameters; keep them in step). System and
 # Installed with are text fields, not dropdowns: GitHub's page showed a dropdown's value from the
 # address for a moment, then put it back to none.
 name: Bug report
-description: Something in Fastify doesn't work as it should.
+description: Something in RillFetch doesn't work as it should.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time. **Help → Report a problem** in Fastify opens this form with your version and system already filled in.
-        A security problem? Please don't report it here: see the [security page](https://github.com/Aaromal-Kalvium/fastify-download-manager/security/policy).
+        Thanks for taking the time. **Help → Report a problem** in RillFetch opens this form with your version and system already filled in.
+        A security problem? Please don't report it here: see the [security page](https://github.com/Aaromal-Kalvium/rillfetch-download-manager/security/policy).
   - type: input
     id: os
     attributes:
@@ -30,7 +30,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Fastify version
+      label: RillFetch version
       description: Help → About shows it.
       placeholder: "0.2.0"
     validations:
@@ -46,7 +46,7 @@ body:
   - type: dropdown
     id: area
     attributes:
-      label: Part of Fastify
+      label: Part of RillFetch
       options:
         - Downloads (speed, resuming, errors)
         - Browser extension
@@ -55,7 +55,7 @@ body:
         - Queues and the Scheduler
         - The window, menus and dialogs
         - Languages and translations
-        - Installing, updating or removing Fastify
+        - Installing, updating or removing RillFetch
         - Command line, automation API or MCP server
         - Something else
   - type: input
@@ -67,7 +67,7 @@ body:
   - type: input
     id: language
     attributes:
-      label: Fastify's language
+      label: RillFetch's language
       placeholder: en
   - type: textarea
     id: what
@@ -103,5 +103,5 @@ body:
     attributes:
       label: Before you send it
       options:
-        - label: I looked through the [open issues](https://github.com/Aaromal-Kalvium/fastify-download-manager/issues) and this one isn't there yet.
+        - label: I looked through the [open issues](https://github.com/Aaromal-Kalvium/rillfetch-download-manager/issues) and this one isn't there yet.
           required: true

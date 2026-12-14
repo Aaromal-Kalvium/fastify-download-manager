@@ -1,4 +1,4 @@
-# Original Fastify fork icon. GPL-3.0-or-later. Run from the repository root.
+# Original RillFetch fork icon. GPL-3.0-or-later. Run from the repository root.
 Add-Type -AssemblyName System.Drawing
 $base = 'crates/app/assets/icons/app'
 $sizes = 16,20,24,32,48,64,128,256

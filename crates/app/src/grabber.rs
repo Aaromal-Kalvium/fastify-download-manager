@@ -488,7 +488,7 @@ impl Grabber {
             .map(|l| (l.url.as_str(), l.pkg, &l.name, l.on))
             .collect();
         let data = serde_json::to_string(&(
-            ("Fastify review 1", &self.packages, rows, self.hide_pages),
+            ("RillFetch review 1", &self.packages, rows, self.hide_pages),
             self.totals.iter().collect::<Vec<_>>(),
         ))
         .map_err(|e| e.to_string())?;
@@ -534,7 +534,8 @@ impl Grabber {
             serde_json::from_str(&plain)
                 .or_else(|_| serde_json::from_str::<Saved>(&plain).map(|v| (v, vec![])))
                 .map_err(|_| invalid)?;
-        if version != "Fastify review 1" || rows.is_empty() {
+        if !matches!(version.as_str(), "RillFetch review 1" | "Fastify review 1") || rows.is_empty()
+        {
             return Err(invalid.into());
         }
         let mut links = vec![];
@@ -1016,7 +1017,7 @@ impl Grabber {
                 ui.heading("Organize batch");
                 ui.label("Filename or host contains");
                 ui.horizontal(|ui| {
-                    let dialog = || rfd::FileDialog::new().add_filter("Fastify rules", &["frule"]);
+                    let dialog = || rfd::FileDialog::new().add_filter("RillFetch rules", &["frule"]);
                     if ui.button("Save preset").clicked()
                         && let Some(path) = dialog().save_file()
                     {
@@ -1140,7 +1141,7 @@ impl Grabber {
             )
             .clicked()
         {
-            let mut dialog = rfd::FileDialog::new().add_filter("Fastify review", &["freview"]);
+            let mut dialog = rfd::FileDialog::new().add_filter("RillFetch review", &["freview"]);
             if empty && let Some(dir) = Self::recovery_dir().filter(|d| d.is_dir()) {
                 dialog = dialog.set_directory(dir);
             }
@@ -1358,7 +1359,7 @@ impl Grabber {
                 egui::Label::new(&self.recovery_error),
             );
             let hint = if l.browser_return.is_some() {
-                "Complete verification and return here. Fastify will recheck this link once."
+                "Complete verification and return here. RillFetch will recheck this link once."
             } else if self.check_enabled {
                 "Open page to verify. Auto-retry on return. Still blocked? Paste a reusable file URL."
             } else {
@@ -2070,7 +2071,7 @@ mod tests {
     #[test]
     fn review_restart() {
         let mut g = Grabber::new(PathBuf::new(), vec![], true, false);
-        if let Some(path) = std::env::var_os("FASTIFY_TEST_REVIEW") {
+        if let Some(path) = std::env::var_os("RILLFETCH_TEST_REVIEW") {
             g.load_review(&PathBuf::from(path)).unwrap();
             assert_eq!(g.links.len(), 2);
             assert!(!g.links[0].on && g.links[1].on);
@@ -2101,13 +2102,20 @@ mod tests {
         );
         let out = std::process::Command::new(std::env::current_exe().unwrap())
             .arg("review_restart")
-            .env("FASTIFY_TEST_REVIEW", &path)
+            .env("RILLFETCH_TEST_REVIEW", &path)
             .output()
             .unwrap();
         assert!(
             out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
             "{out:?}"
         );
+        let current = g.review_data().unwrap();
+        assert!(current.contains("RillFetch review 1"));
+        let previous = current.replacen("RillFetch review 1", "Fastify review 1", 1);
+        std::fs::write(&path, crate::settings::sealed::seal(&previous)).unwrap();
+        g.load_review(&path).unwrap();
+        assert_eq!(g.links.len(), 2);
+        assert!(!g.links[0].on && g.links[1].on);
         std::fs::write(&path, "dpapi:invalid").unwrap();
         assert!(g.load_review(&path).is_err());
         assert_eq!(g.links.len(), 2);

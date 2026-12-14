@@ -1,6 +1,6 @@
 //! Mister Download Manager's command channel (shared by the app, its command line and the browser host).
 //! Single-instance command channel. The running app listens on a localhost port and writes
-//! `{port, token}` to `%APPDATA%\misterdownloadmanager\ipc.json`; a second launch (IDM-style command line)
+//! `{port, token}` to `%APPDATA%\RillFetch-MDM\ipc.json`; a second launch (IDM-style command line)
 //! or the browser's native messaging host sends one JSON line per command, carrying the token.
 //! Only connections from 127.0.0.1 with the right token are accepted.
 
@@ -216,7 +216,7 @@ pub fn set_data_dir(dir: PathBuf) {
     let _ = DATA_DIR.set(dir);
 }
 
-/// The app's data folder, `%APPDATA%\misterdownloadmanager` (list, settings, channel, crash
+/// The app's data folder, `%APPDATA%\RillFetch-MDM` (list, settings, channel, crash
 /// log). The folder of the app's former codename, `idmnext`, is moved here once.
 ///
 /// `MDM_DATA_DIR` overrides it (a separate instance with its own list and channel: tests,
@@ -232,7 +232,12 @@ pub fn data_dir() -> Option<PathBuf> {
         return Some(dir);
     }
     let base = dirs::data_dir()?;
-    let dir = base.join("Fastify-MDM");
+    let dir = base.join("RillFetch-MDM");
+    // Reuse pre-rename profiles in place so earlier versions and IPC share one queue.
+    let previous = base.join("Fastify-MDM");
+    if !dir.exists() && previous.is_dir() {
+        return Some(previous);
+    }
     let legacy = base.join("idmnext");
     if !dir.exists() && legacy.is_dir() {
         let _ = std::fs::rename(&legacy, &dir);

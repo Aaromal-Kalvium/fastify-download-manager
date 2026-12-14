@@ -12,12 +12,12 @@ use crate::dialogs::{Outcome, window};
 use crate::winui::{self, ButtonKind, r};
 
 /// The repository: problem reports, releases, source, licences.
-pub const REPO: &str = "https://github.com/Aaromal-Kalvium/fastify-download-manager";
+pub const REPO: &str = "https://github.com/Aaromal-Kalvium/rillfetch-download-manager";
 /// The creator's GitHub Sponsors page: Help → Support MDM, About's last line. The website, the
 /// extension's popup and the repository's Sponsor button (.github/FUNDING.yml) point there too.
 pub const SPONSORS: &str = "https://github.com/sponsors/anefzaoui";
 const LATEST: &str =
-    "https://api.github.com/repos/Aaromal-Kalvium/fastify-download-manager/releases/latest";
+    "https://api.github.com/repos/Aaromal-Kalvium/rillfetch-download-manager/releases/latest";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const COMMIT: &str = env!("MDM_COMMIT");
 /// While MDM runs, the automatic check comes again this often (it also checks at every start).
@@ -135,7 +135,7 @@ fn report_fields() -> Vec<(&'static str, String)> {
         (
             "version",
             format!(
-                "Fastify Preview {} / MDM {VERSION} ({COMMIT})",
+                "RillFetch Preview {} / MDM {VERSION} ({COMMIT})",
                 crate::app::preview::VERSION.trim()
             ),
         ),
