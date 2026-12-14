@@ -1,0 +1,8 @@
+changelog:
+  categories:
+    - title: Download reliability
+      labels: [bug, crash]
+    - title: New features
+      labels: [enhancement]
+    - title: Other changes
+      labels: ["*"]
