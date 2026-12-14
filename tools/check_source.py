@@ -25,6 +25,7 @@ def inspect(name,data):
 def verify():
     for p in sorted(root.rglob('*')):
         name=p.relative_to(root).as_posix()
+        if name.split("/")[0] in {".git","target"}:continue
         if p.is_symlink() or getattr(p,'is_junction',lambda:False)():raise ValueError(name)
         if not p.is_file() or name.startswith("target/"):continue
         if name not in files and name.split('/')[0] not in allowed:raise ValueError(name)

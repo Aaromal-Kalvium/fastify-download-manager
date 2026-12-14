@@ -1,0 +1,17 @@
+name: Feature proposal
+description: Discuss a change before writing code
+labels: [enhancement]
+body:
+  - type: textarea
+    id: usecase
+    attributes:
+      label: What are you trying to do?
+      description: Use synthetic examples. Omit private links and logs.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: How would you test success?
+    validations:
+      required: true

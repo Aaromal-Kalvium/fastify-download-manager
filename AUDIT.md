@@ -2,6 +2,8 @@
 
 ## Scope
 
+This historical report describes the local snapshot before GitHub publication. For current reporting and contribution instructions see SECURITY.md and CONTRIBUTING.md.
+
 This is a private working candidate based on Fastify Preview 13. It contains changes after the installed build. No update package or release was published. The primary Cargo workspace is GPL-3.0-or-later and preserves the original MDM credits, license, upstream documentation and bundled asset notices. The base directory did not include Git history.
 
 ## Dependency and artwork evidence

@@ -1,6 +1,6 @@
-# Fastify security reports
+# Report a security problem privately
 
-This repository is private. People with repository access can see issues. For suspected vulnerabilities, open a minimal issue titled "Private security contact requested" and ask the owner to arrange a confidential channel. Include no reproduction details until the channel is agreed. Never attach session data, credentials, crash dumps, personal URLs or unredacted logs.
+Use [Report a vulnerability](https://github.com/Aaromal-Kalvium/fastify-download-manager/security/advisories/new). If unavailable, open an issue titled "Private security contact requested" with no technical details. Wait for a confidential channel. Never post credentials, personal URLs, crash dumps or session data.
 
 ## Releases
 

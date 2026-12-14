@@ -19,3 +19,13 @@ The second command runs a focused subset. The recovery tests terminate their own
 
 The maintainer reviews the diff, test evidence, dependency and license changes, permissions and exposure of user information. Request a second review for update verification, authentication, deletion or recovery changes. Keep signing and publication separate from ordinary code review. Never give contributors a private release key or run untrusted changes in a signing environment.
 The crash suite deliberately stops a disposable example under a monitor. Build it with debug symbols for stack resolution. The upstream website check needs a separate site build.
+
+## From issue to merge
+
+1. Comment on an open issue with your proposed approach. For a new feature, discuss scope with the owner first. Contributions are voluntary and unpaid.
+2. Fork the repository and create a branch from main. Run cargo fmt --all -- --check, cargo clippy --locked -p mdm-engine -p mdm-app --all-targets and the relevant tests above.
+3. Open a pull request with test evidence. Keep dependency updates separate. Update the inventory and notices when the lockfile changes.
+4. Wait for automated checks and human review. A green build alone is insufficient. Leave complex changes open if a qualified reviewer is unavailable. Resolve review threads and rerun checks after edits.
+5. The owner decides priorities and releases. Volunteer reviewers start with public comments and reviews. No administrator access or signing keys are needed. To volunteer, describe a relevant project and review one issue or patch in public. Avoid sharing personal contact details.
+
+Known dependency findings are tracked in VULNERABILITIES.md. Audit failures require investigation. Do not disable checks to land a change.
