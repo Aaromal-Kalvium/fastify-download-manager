@@ -1,0 +1,1599 @@
+use super::*;
+#[test]
+fn shared_adapter_budget() {
+    let mut d = Dashboard::default();
+    for id in [1, 2] {
+        d.bytes.insert(
+            id,
+            (vec!["USB".into()], vec![AtomicU64::new(524288)].into()),
+        );
+    }
+    assert!(d.exhausted("USB", 1));
+    d.retire_counts(1);
+    assert!(d.exhausted("USB", 1));
+    assert!(!d.exhausted("Wi-Fi", 1));
+    assert!(!d.exhausted("USB", 0));
+}
+
+fn chunk_state(start: u64, cursor: u64, end: u64) -> (u64, u64, &'static str) {
+    let len = end.saturating_sub(start);
+    let done = cursor.saturating_sub(start).min(len);
+    (
+        done,
+        len,
+        if done == 0 {
+            "Waiting"
+        } else if done == len {
+            "Done"
+        } else {
+            "Partial"
+        },
+    )
+}
+
+fn chunk_map(ui: &mut egui::Ui, item: &model::Item, routes: Option<&Counts>) {
+    if item.torrent.is_some()
+        || item.video.is_some()
+        || item.gallery.is_some()
+        || item.remote.is_some()
+    {
+        return;
+    }
+    let Some(s) = item.snap.as_ref() else {
+        return;
+    };
+    if s.size.is_none() || s.segments.is_empty() {
+        if item.live.is_some() {
+            ui.small("Chunk map · no byte ranges reported yet");
+        }
+        return;
+    }
+    let mut ranges: Vec<_> = s.segments.iter().filter(|p| p.end > p.start).collect();
+    if ranges.is_empty() {
+        return;
+    }
+    ranges.sort_unstable_by_key(|p| p.start);
+    let complete = ranges.iter().filter(|p| p.cursor >= p.end).count();
+    let receiving = s
+        .connections
+        .iter()
+        .filter(|c| matches!(c.status, mdm_engine::download::ConnStatus::Receiving))
+        .count();
+    let teal = Color32::from_rgb(85, 218, 184);
+    ui.horizontal_wrapped(|ui| {
+        ui.strong("Chunk allocation");
+        ui.label(format!("{complete} / {} complete", ranges.len()));
+        if item.live.is_some() {
+            ui.label(format!("{receiving} connections receiving"));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+        }
+    });
+    ScrollArea::vertical().id_salt("range-grid").max_height(144.0).min_scrolled_height(30.0).show(ui,|ui|{
+        let width=ui.available_width();
+        let cols=((width/104.0) as usize).max(1).min(ranges.len());
+        let tile=(width-5.0*(cols-1) as f32)/cols as f32;
+        ui.spacing_mut().item_spacing=egui::vec2(5.0,5.0);
+        for (row,parts) in ranges.chunks(cols).enumerate(){
+            ui.horizontal(|ui|{
+                for (col,p) in parts.iter().enumerate(){
+                    let n=row*cols+col+1;
+                    let (done,len,state)=chunk_state(p.start,p.cursor,p.end);
+                    let ratio=done as f64/len as f64;
+                    let (r,hover)=ui.allocate_exact_size(egui::vec2(tile,46.0),egui::Sense::hover());
+                    let paint=ui.painter();
+                    paint.rect_filled(r,4,Color32::from_rgb(49,54,62));
+                    if done>0{
+                        let mut fill=r;
+                        fill.set_right(r.left()+r.width()*ratio as f32);
+                        paint.rect_filled(fill,4,if done==len{Color32::from_rgb(20,105,88)}else{Color32::from_rgb(48,84,169)});
+                    }
+                    let value=if done==len{"Done".to_owned()}else if done==0{"Wait".into()}else{format!("{}%",(100.0*ratio).floor().min(99.0) as u32)};
+                    let network=p.worker.filter(|_|item.live.is_some() && done<len).and_then(|id|s.connections.iter().find(|c|c.id==id && matches!(c.status,mdm_engine::download::ConnStatus::Receiving))).and_then(|c|routes?.0.get(c.lane));
+                    if let Some(name)=network {paint.with_clip_rect(r.intersect(ui.clip_rect())).text(r.center()+egui::vec2(0.0,10.0),egui::Align2::CENTER_CENTER,name,font("Body",11.0),Color32::WHITE);}
+                    paint.text(r.center()-egui::vec2(0.0,if network.is_some(){9.0}else{0.0}),egui::Align2::CENTER_CENTER,format!("#{n}  {value}"),font("Numbers",12.0),Color32::WHITE);
+                    hover.on_hover_text(format!("Chunk {n} · {state} {}\nByte offsets {}–{}\n{done} of {len} bytes received",network.map(String::as_str).unwrap_or(""),p.start,p.end-1));
+                }
+            });
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.colored_label(teal, "Done");
+        ui.colored_label(Color32::from_rgb(144, 179, 255), "Partial");
+        ui.label("Waiting");
+        ui.small("File order · hover for byte ranges");
+    });
+}
+
+#[test]
+fn chunk_offsets() {
+    assert_eq!(chunk_state(200, 250, 300), (50, 100, "Partial"));
+    assert_eq!(chunk_state(200, 200, 300), (0, 100, "Waiting"));
+    assert_eq!(chunk_state(200, 300, 300), (100, 100, "Done"));
+    assert_eq!(chunk_state(0, 0, 0), (0, 0, "Waiting"));
+}
+
+#[test]
+fn dashboard_bulk_actions() {
+    let mut d = Dashboard::default();
+    d.links = "https://example.org/old".into();
+    d.paste_links("https://example.org/a\r\nhttps://example.org/b");
+    assert!(d.adding);
+    assert_eq!(batch_lines(&d.links).0.len(), 3);
+    d.marked.extend([1, 2, 3]);
+    d.restrict_marks(&[2, 4].into_iter().collect());
+    assert_eq!(d.marked.iter().copied().collect::<Vec<_>>(), vec![2]);
+}
+
+fn add_layout(ui: &mut Ui, size: egui::Vec2, body: impl FnOnce(&mut Ui) -> bool) -> (bool, bool) {
+    let width = (size.x - 50.).clamp(1., 520.);
+    ui.set_width(width);
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+    ui.spacing_mut().item_spacing.y = 8.;
+    ui.spacing_mut().button_padding = egui::vec2(10., 6.);
+    ui.label(RichText::new("Add download").size(20.).strong());
+    ui.separator();
+    let ready = ScrollArea::vertical().id_salt("add-body")
+        .max_height((size.y - 166.).max(32.)).min_scrolled_height(20.)
+        .auto_shrink([false, true]).show(ui, body).inner;
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        let cancel = ui.button("Cancel").clicked();
+        let label = if width < 360. { "Review links" } else { "Review and choose folder" };
+        let review = ui.add_enabled(ready, egui::Button::new(RichText::new(label).color(Color32::WHITE))
+            .fill(Color32::from_rgb(0, 81, 213))).clicked();
+        (review, cancel)
+    }).inner
+}
+
+fn link_editor(ui: &mut egui::Ui, links: &mut String, height: f32) {
+    ScrollArea::vertical()
+        .id_salt("paste-links")
+        .max_height(height)
+        .min_scrolled_height(20.0)
+        .show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::multiline(links)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(3),
+            );
+        });
+}
+
+fn batch_lines(input: &str) -> (Vec<&str>, usize, Option<usize>) {
+    let mut seen = std::collections::HashSet::new();
+    let mut links = Vec::new();
+    let mut repeated = 0;
+    let mut joined = None;
+    for (i, line) in input.lines().enumerate() {
+        let s = line.trim();
+        if s.is_empty() {
+            continue;
+        }
+        // Embedded URLs in query parameters can be legitimate.
+        if let Some((_, tail)) = s.split_once("://") {
+            let head = tail.split('?').next().unwrap_or(tail);
+            if head.contains("https://") || head.contains("http://") {
+                joined.get_or_insert(i + 1);
+            }
+        }
+        if seen.insert(s) {
+            links.push(s);
+        } else {
+            repeated += 1;
+        }
+    }
+    (links, repeated, joined)
+}
+
+#[test]
+fn bulk_paste_review() {
+    let (links, repeats, joined) = batch_lines(
+        "https://a.org/?to=https://b.org\nhttps://a.org/#file.rarhttps://b.org\nhttps://a.org/?to=https://b.org",
+    );
+    assert_eq!((links.len(), repeats, joined), (2, 1, Some(2)));
+}
+
+#[test]
+fn bulk_paste_fits() {
+    let ctx = egui::Context::default();
+    let mut links = "https://example.org/file.zip\n".repeat(500);
+    let mut out = ctx.run_ui(Default::default(), |ui| {
+        ui.vertical(|ui| {
+            ui.set_width(460.0);
+            let top = ui.cursor().min.y;
+            link_editor(ui, &mut links, 120.0);
+            assert!(ui.cursor().min.y - top < 140.0);
+        });
+    });
+    out.textures_delta.clear();
+}
+use egui::{Color32, Frame, RichText, ScrollArea, UiBuilder};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
+
+type Counts = (Vec<String>, Arc<[AtomicU64]>);
+#[derive(Default)]
+pub(super) struct Dashboard {
+    pub(super) active_caps: std::collections::HashMap<u64, std::collections::HashMap<String,(u64,u8)>>,
+    compact_inspector: bool,
+    graph: Option<u64>,
+    pub(super) reservations: std::collections::HashMap<String, Arc<AtomicU64>>,
+    retired: std::collections::HashMap<String, u64>,
+    pub(super) rebinding: std::collections::BTreeSet<u64>,
+    route_check: Option<std::time::Instant>,
+    notice: String,
+    marked: std::collections::BTreeSet<u64>,
+    removing: Vec<u64>,
+    pub advanced: bool,
+    pub bytes: std::collections::HashMap<u64, Counts>,
+    filter: usize,
+    adding: bool,
+    collecting: Option<(
+        String,
+        std::sync::mpsc::Receiver<Result<Vec<String>, String>>,
+    )>,
+    page_note: String,
+    nested: bool,
+    links: String,
+    history: std::collections::VecDeque<(std::time::Instant, f64)>,
+    sample: Option<(u64, std::time::Instant, Vec<u64>, Vec<f64>)>,
+    search: String,
+    available: Vec<mdm_engine::net::Adapter>,
+    checked: Option<std::time::Instant>,
+}
+impl Dashboard {
+    pub(super) fn retire_counts(&mut self, id: u64) {
+        self.active_caps.remove(&id);
+        if let Some((names, counts)) = self.bytes.remove(&id) {
+            for (name, n) in names.into_iter().zip(counts.iter()) {
+                *self.retired.entry(name).or_default() += n.load(Ordering::Relaxed);
+            }
+        }
+    }
+    pub(super) fn used(&self, name: &str) -> u64 {
+        self.retired.get(name).copied().unwrap_or_default()
+            + self
+                .bytes
+                .values()
+                .filter_map(|(names, counts)| {
+                    names
+                        .iter()
+                        .position(|n| n == name)
+                        .map(|j| counts[j].load(Ordering::Relaxed))
+                })
+                .sum::<u64>()
+    }
+    fn exhausted(&self, name: &str, limit: u64) -> bool {
+        limit > 0 && self.used(name) / 1048576 >= limit
+    }
+
+    fn paste_links(&mut self, text: &str) {
+        if !text.trim().is_empty() {
+            if !self.links.is_empty() && !self.links.ends_with('\n') {
+                self.links.push('\n');
+            }
+            self.links.push_str(text.trim());
+        }
+        self.adding = true;
+    }
+    fn restrict_marks(&mut self, eligible: &std::collections::BTreeSet<u64>) {
+        self.marked.retain(|id| eligible.contains(id));
+    }
+}
+const BLUE: Color32 = Color32::from_rgb(97, 139, 255);
+fn font(face: &str, size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name(face.into()))
+}
+fn heading(s: &str) -> RichText {
+    RichText::new(s)
+        .font(font("Heading", 18.0))
+        .color(Color32::from_gray(230))
+}
+fn lane_color(i: usize) -> Color32 {
+    [
+        Color32::from_rgb(200, 197, 202),
+        BLUE,
+        Color32::from_rgb(80, 207, 183),
+        Color32::from_rgb(230, 172, 90),
+    ][i % 4]
+}
+fn card(selected: bool) -> Frame {
+    Frame::new()
+        .fill(Color32::from_rgb(26, 28, 28))
+        .inner_margin(14)
+        .corner_radius(7)
+        .stroke(egui::Stroke::new(
+            1.0,
+            if selected {
+                Color32::from_gray(195)
+            } else {
+                Color32::from_rgb(71, 70, 75)
+            },
+        ))
+}
+impl App {
+    pub(super) fn budget_hit(&self, name: &str) -> bool {
+        if self.settings.period(name)==1 || self.settings.period(name)==2 {
+            let limit = self
+                .settings
+                .adapter_budget_mib
+                .get(name)
+                .copied()
+                .unwrap_or(0);
+
+            return limit > 0 && calendar_used(name,self.settings.period(name)==2) / 1048576 >= limit;
+        }
+        self.dashboard.exhausted(
+            name,
+            *self.settings.adapter_budget_mib.get(name).unwrap_or(&0),
+        )
+    }
+    pub(super) fn record_transfers(&mut self) {
+        for item in &mut self.items {
+            let routes = self.dashboard.bytes.get(&item.id);
+            if item.live.is_none()
+                && !item.speed_history.active
+                && !(routes.is_some() && item.speed_history.previous.is_empty())
+            {
+                continue;
+            }
+            let mut history = std::mem::take(&mut item.speed_history);
+            history.record(item, routes);
+            item.speed_history = history;
+        }
+    }
+    pub(super) fn check_network_changes(&mut self) {
+        if !self.settings.combine_networks {
+            self.dashboard.rebinding.clear();
+            return;
+        }
+        let changed = self
+            .dashboard
+            .route_check
+            .is_none_or(|t| t.elapsed().as_secs() >= 3);
+        if !changed && !self.settings.adapter_budget_mib.values().any(|n| *n > 0) {
+            return;
+        }
+        if changed {
+            self.dashboard.available = crate::netwatch::internet_adapters();
+            self.dashboard.route_check = Some(std::time::Instant::now());
+            self.dashboard.checked = self.dashboard.route_check;
+        }
+        let desired: std::collections::BTreeSet<_> = self
+            .dashboard
+            .available
+            .iter()
+            .filter(|a| {
+                !self.settings.bonding_exclusions.contains(&a.name) && !self.budget_hit(&a.name)
+            })
+            .map(|a| a.name.clone())
+            .collect();
+        self.reconcile_routes(desired, changed);
+    }
+
+    fn reconcile_routes(&mut self, desired: std::collections::BTreeSet<String>, changed: bool) {
+        let can_start = desired.iter().any(|n| self.settings.adapter_budget_mib.get(n).copied().unwrap_or(0)==0);
+        for id in self.dashboard.rebinding.clone() {
+            if self.item(id).is_some_and(|i| i.live.is_some()) {
+                continue;
+            }
+            if !can_start && self.item(id).is_some() {
+                continue;
+            }
+            self.dashboard.rebinding.remove(&id);
+            if self
+                .item(id)
+                .is_some_and(|i| matches!(i.status, Status::Stopped | Status::Error))
+                && !self.stopped_by_hand.contains(&id)
+            {
+                self.dashboard.notice = "Connection available. Resuming download.".into();
+                self.start(id, false);
+            }
+        }
+        let mut changes = vec![];
+        for i in self.items.iter().filter(|i| i.live.is_some()) {
+            if self.dashboard.rebinding.contains(&i.id) || self.stopped_by_hand.contains(&i.id) {
+                continue;
+            }
+            let Some((names, _)) = self.dashboard.bytes.get(&i.id) else {
+                continue;
+            };
+            // Workers reserve before reading. Let granted ranges finish. The engine
+            // redirects new requests to lane zero when no allowance remains.
+            let mut active = std::collections::BTreeSet::new();
+            let mut limit = None;
+            for name in names {
+                if self.budget_hit(name) {
+                    let cap = (self.settings.adapter_budget_mib[name], self.settings.period(name));
+                    if self.dashboard.active_caps.get(&i.id).and_then(|m| m.get(name)) != Some(&cap) {
+                        limit = Some(name);
+                    }
+                } else {
+                    active.insert(name.clone());
+                }
+            }
+            let resume = i.resumable == Some(true);
+            if limit.is_some()
+                || (changed
+                    && self.settings.auto_rebind
+                    && resume
+                    && active != desired)
+            {
+                changes.push((i.id, resume, limit.cloned()));
+            }
+        }
+        for (id, resume, limit) in changes {
+            let why = limit
+                .map(|n| format!("{n} reached its budget"))
+                .unwrap_or_else(|| "Network selection changed".into());
+            self.dashboard.notice = if resume && !can_start {
+                "Waiting for an included, unlimited connection to resume.".into()
+            } else if resume {
+                format!("{why} · requested resume on available networks")
+            } else {
+                format!("{why} · transfer paused")
+            };
+            if resume {
+                self.stop(id);
+                self.dashboard.rebinding.insert(id);
+            } else {
+                self.stop_by_hand(id);
+            }
+        }
+    }
+
+    pub(super) fn fastify_home(&mut self, parent: &mut Ui, area: egui::Rect) {
+        let ctx = parent.ctx().clone();
+        parent
+            .painter()
+            .rect_filled(area, 0, Color32::from_rgb(18, 20, 20));
+        let mut child = parent.new_child(
+            UiBuilder::new()
+                .max_rect(area.shrink(16.0))
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        let ui = &mut child;
+        *ui.visuals_mut() = egui::Visuals::dark();
+        ui.style_mut().override_font_id = Some(font("Body", 14.0));
+        ui.visuals_mut().override_text_color = Some(Color32::from_gray(225));
+        ui.visuals_mut().selection.bg_fill = Color32::from_rgb(51, 53, 53);
+        ui.spacing_mut().button_padding = egui::vec2(10.0, 5.0);
+        if self
+            .dashboard
+            .checked
+            .is_none_or(|t| t.elapsed().as_secs() >= 3)
+        {
+            self.dashboard.available = crate::netwatch::internet_adapters();
+            self.dashboard.checked = Some(std::time::Instant::now());
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(3));
+        ui.spacing_mut().item_spacing = egui::vec2(9.0, 10.0);
+        let mut command = None;
+        let mut detail = None;
+        let mut bonding = false;
+        let search_id = egui::Id::new("dashboard-search");
+        if !self.dashboard.adding
+            && self.dashboard.removing.is_empty()
+            && !ui.memory(|m| m.has_focus(search_id))
+        {
+            let pasted = ui.input_mut(|i| {
+                let index = i
+                    .events
+                    .iter()
+                    .position(|e| matches!(e, egui::Event::Paste(_)))?;
+                Some(i.events.remove(index))
+            });
+            if let Some(egui::Event::Paste(text)) = pasted {
+                self.dashboard.paste_links(&text);
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::Image::new(egui::include_image!("../assets/icons/app/mdm-48.png"))
+                    .fit_to_exact_size(egui::vec2(29.0, 29.0)),
+            );
+            ui.label(heading("Fastify"));
+            if area.width() >= 880.0 { ui.label("Download & Bonding Manager"); }
+            ui.small(format!("Preview {}", super::preview::VERSION.trim()));
+            if super::preview::pending() && ui.button("Check local update").clicked() {
+                command = Some((Cmd::CheckUpdates, None));
+            }
+            let links = self
+                .dashboard
+                .available
+                .iter()
+                .filter(|a| {
+                    !self.settings.bonding_exclusions.contains(&a.name) && !self.budget_hit(&a.name)
+                })
+                .count();
+            if ui
+                .button(if self.settings.combine_networks {
+                    format!(
+                        "Auto  ·  {links} {}",
+                        if links == 1 { "link" } else { "links" }
+                    )
+                } else {
+                    "System route".into()
+                })
+                .clicked()
+            {
+                bonding = true;
+            }
+            if ui
+                .button("Paste links")
+                .on_hover_text("Ctrl+V on the dashboard · review before starting")
+                .clicked()
+            {
+                self.dashboard
+                    .paste_links(&crate::clipboard_text().unwrap_or_default());
+            }
+            ui.menu_button("Tools", |ui| {
+                for (name, cmd) in [
+                    ("Torrent file", Cmd::OpenTorrentFile),
+                    ("Magnet link", Cmd::AddMagnet),
+                    ("Batch download", Cmd::Batch(false)),
+                    ("Link grabber", Cmd::LinkGrabber),
+                    ("Video page", Cmd::VideoPage),
+                    ("Scheduler", Cmd::Scheduler),
+                    ("Speed limit", Cmd::LimiterSettings),
+                    ("Fastify updates", Cmd::CheckUpdates),
+                ] {
+                    if ui.button(name).clicked() {
+                        command = Some((cmd, None));
+                        ui.close();
+                    }
+                }
+                if ui.button("Fastify releases").clicked() {
+                    crate::launch::open(format!("{}/releases",crate::help::REPO));
+                    ui.close();
+                }
+                if ui.button("Report a Fastify issue").clicked() {
+                    crate::help::report_problem();
+                    ui.close();
+                }
+                if ui.button("Advanced view").clicked() {
+                    self.dashboard.advanced = true;
+                    ui.close();
+                }
+            });
+            if ui.button("Settings").clicked() {
+                command = Some((Cmd::Options, None));
+            }
+            ui.add(
+                egui::TextEdit::singleline(&mut self.dashboard.search)
+                    .id(search_id)
+                    .desired_width(138.0)
+                    .hint_text("Search"),
+            );
+        });
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            let counts = [
+                self.items.len(),
+                self.items.iter().filter(|i| i.live.is_some()).count(),
+                self.items
+                    .iter()
+                    .filter(|i| matches!(i.status, Status::Queued | Status::Stopped))
+                    .count(),
+                self.items
+                    .iter()
+                    .filter(|i| i.status == Status::Error)
+                    .count(),
+                self.items
+                    .iter()
+                    .filter(|i| i.status == Status::Complete)
+                    .count(),
+                self.items.iter().filter(|i| i.torrent.is_some()).count(),
+            ];
+            for (idx, name) in [
+                (0, "All"),
+                (1, "Active"),
+                (5, "Torrents"),
+                (4, "Completed"),
+                (2, "Queued"),
+                (3, "Failed"),
+            ] {
+                if matches!(idx, 2 | 3) && counts[idx] == 0 && self.dashboard.filter != idx {
+                    continue;
+                }
+                ui.selectable_value(
+                    &mut self.dashboard.filter,
+                    idx,
+                    format!("{name} ({})", counts[idx]),
+                );
+            }
+            ui.add_space((area.max.x - 16.0 - ui.cursor().min.x - 258.0).max(0.0));
+            let running = counts[1] > 0;
+            if ui
+                .button(if running { "Pause all" } else { "Start queue" })
+                .clicked()
+            {
+                command = Some((
+                    if running {
+                        Cmd::StopAll
+                    } else {
+                        Cmd::StartQueue(0)
+                    },
+                    None,
+                ));
+            }
+            if ui
+                .add(
+                    egui::Button::new(RichText::new("+  Add download").color(Color32::BLACK))
+                        .fill(Color32::from_rgb(200, 197, 202)),
+                )
+                .clicked()
+            {
+                self.dashboard.adding = true;
+            }
+        });
+        ui.separator();
+        if !self.dashboard.notice.is_empty() {
+            ui.small(&self.dashboard.notice);
+        }
+        for (name, limit) in &self.settings.adapter_budget_mib {
+            if *limit > 0 {
+                ui.small(format!(
+                    "{name} · {} {:.2} / {limit} MiB",
+                    if self.settings.period(name)==2 {"used this month"} else if self.settings.period(name)==1 {
+                        "used today"
+                    } else {
+                        "session"
+                    },
+                    (if self.settings.period(name)==2 {calendar_used(name,true)} else if self.settings.period(name)==1 {
+                        calendar_used(name,false)
+                    } else {
+                        self.dashboard.used(name)
+                    }) as f64
+                        / 1048576.0
+                ));
+            }
+        }
+        let search = self.dashboard.search.to_lowercase();
+        let items: Vec<_> = self
+            .items
+            .iter()
+            .filter(|i| {
+                let visible = match self.dashboard.filter {
+                    1 => i.live.is_some(),
+                    2 => matches!(i.status, Status::Queued | Status::Stopped),
+                    3 => i.status == Status::Error,
+                    4 => i.status == Status::Complete,
+                    5 => i.torrent.is_some(),
+                    _ => true,
+                };
+                visible
+                    && (search.is_empty()
+                        || i.file_name.to_lowercase().contains(&search)
+                        || i.url.host_str().unwrap_or("").contains(&search))
+            })
+            .collect();
+        let eligible: std::collections::BTreeSet<_> = items
+            .iter()
+            .filter(|i| i.live.is_none())
+            .map(|i| i.id)
+            .collect();
+        self.dashboard.restrict_marks(&eligible);
+        if !items.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                let mut all = !eligible.is_empty() && self.dashboard.marked.len() == eligible.len();
+                if ui
+                    .add_enabled(
+                        !eligible.is_empty(),
+                        egui::Checkbox::new(&mut all, "Select all shown"),
+                    )
+                    .changed()
+                {
+                    self.dashboard.marked = if all {
+                        eligible.clone()
+                    } else {
+                        Default::default()
+                    };
+                }
+                let count = self.dashboard.marked.len();
+                if count > 0 {
+                    if ui.button("Clear selection").clicked() {
+                        self.dashboard.marked.clear();
+                    }
+                    if ui.button(format!("Remove selected ({count})")).clicked() {
+                        self.dashboard.removing = self.dashboard.marked.iter().copied().collect();
+                    }
+                }
+                if eligible.len() < items.len() {
+                    ui.small("Pause active transfers to select them.");
+                }
+            });
+        }
+        let mut focus = self
+            .selection
+            .one()
+            .filter(|id| items.iter().any(|i| i.id == *id))
+            .or_else(|| items.first().map(|i| i.id));
+        if let Some(id) = focus
+            && let Some((_, counts)) = self.dashboard.bytes.get(&id)
+        {
+            let values: Vec<_> = counts.iter().map(|n| n.load(Ordering::Relaxed)).collect();
+            let now = std::time::Instant::now();
+            if let Some((last, at, old, rates)) = self.dashboard.sample.as_mut()
+                && *last == id
+                && old.len() == values.len()
+            {
+                let seconds = at.elapsed().as_secs_f64();
+                if seconds >= 0.5 {
+                    for (i, n) in values.iter().enumerate() {
+                        rates[i] = n.saturating_sub(old[i]) as f64 / seconds;
+                    }
+                    *at = now;
+                    *old = values;
+                }
+            } else {
+                let rates = vec![0.0; values.len()];
+                self.dashboard.sample = Some((id, now, values, rates));
+            }
+        }
+        let width = area.width() - 32.0;
+        let now = std::time::Instant::now();
+        let rate = self
+            .items
+            .iter()
+            .filter(|i| i.live.is_some())
+            .map(|i| i.rate())
+            .sum::<f64>()
+            .abs();
+        let history = &mut self.dashboard.history;
+        if history
+            .back()
+            .is_none_or(|(t, _)| now.duration_since(*t).as_millis() >= 500)
+        {
+            history.push_back((now, rate));
+            while history
+                .front()
+                .is_some_and(|(t, _)| now.duration_since(*t).as_secs_f64() > 30.0)
+            {
+                history.pop_front();
+            }
+        }
+        let split = width > 660.0;
+        let list_width = if split { width * 0.65 } else { width };
+        if !split {
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.dashboard.compact_inspector, false, "Transfers");
+                ui.selectable_value(&mut self.dashboard.compact_inspector, true, "Bonding inspector");
+            });
+        }
+        let inspector_only = !split && self.dashboard.compact_inspector;
+        ScrollArea::vertical().id_salt(("dashboard", inspector_only)).show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                if !inspector_only {
+                ui.vertical(|ui| {
+                    ui.set_width(list_width - 16.0);
+                    ui.label(heading("Transfers"));
+                    if items.is_empty() {
+                        card(false).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(if self.items.is_empty() {
+                                "Add a direct link, torrent, or batch to begin."
+                            } else {
+                                "No matching transfers."
+                            });
+                        });
+                    }
+                    for i in &items {
+                        ui.push_id(i.id, |ui| {
+                            card(Some(i.id) == focus).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui|{
+                                let mut marked=self.dashboard.marked.contains(&i.id);
+                                if ui.add_enabled(i.live.is_none(),egui::Checkbox::new(&mut marked,"")).on_hover_text("Select for removal").changed(){
+                                    if marked {self.dashboard.marked.insert(i.id);}else{self.dashboard.marked.remove(&i.id);}
+                                }
+                                if ui
+                                    .add(
+                                        egui::Label::new(
+                                            RichText::new(&i.file_name).strong().size(16.0),
+                                        )
+                                        .truncate()
+                                        .sense(egui::Sense::click()),
+                                    )
+                                    .on_hover_text(&i.file_name)
+                                    .clicked()
+                                {
+                                    focus = Some(i.id);
+                                }
+                                });
+                                let size = i
+                                    .size
+                                    .map(model::size)
+                                    .unwrap_or_else(|| "unknown size".into());
+                                let status = match i.status {
+                                    Status::Error => "Failed",
+                                    Status::Stopped => "Paused",
+                                    Status::Downloading => "Downloading",
+                                    Status::Queued => "Queued",
+                                    Status::Complete => "Completed",
+                                };
+                                let mut info =
+                                    format!("{status}    {} / {size}", model::size(i.downloaded));
+                                if i.live.is_some() {
+                                    info.push_str(&format!(
+                                        "    {}/s",
+                                        model::size(i.rate() as u64)
+                                    ));
+                                }
+                                let progress=i.size.filter(|n|*n>0).map(|n|(i.downloaded as f32/n as f32).min(1.0));
+                                if let Some(p)=progress {info.push_str(&format!("    {:.1}%",p*100.0));}
+                                ui.label(RichText::new(info).font(font("Numbers",12.0)));
+                                if let Some(ratio)=progress {
+                                    let (bar,_)=ui.allocate_exact_size(egui::vec2(ui.available_width(),7.0),egui::Sense::hover());
+                                    ui.painter().rect_filled(bar,4,Color32::from_gray(52));
+                                    let mut part=bar;part.max.x=part.min.x+bar.width()*ratio;
+                                    ui.painter().rect_filled(part,4,lane_color(0));
+                                    if let Some((_,counts))=self.dashboard.bytes.get(&i.id){
+                                        let values:Vec<_>=counts.iter().map(|c|c.load(Ordering::Relaxed)).collect();
+                                        let total=values.iter().sum::<u64>().max(1) as f32;
+                                        let width=part.width();
+                                        for (n,v) in values.iter().enumerate(){
+                                            part.max.x=part.min.x+width*(*v as f32/total);
+                                            if *v>0{ui.painter().rect_filled(part,2,lane_color(n));}
+                                            part.min.x=part.max.x;
+                                        }
+                                    }
+                                }
+                                if !split && Some(i.id)==focus {chunk_map(ui,i,self.dashboard.bytes.get(&i.id));}
+                                if let Some(error) =
+                                    i.error.as_ref().filter(|_| i.status == Status::Error)
+                                {
+                                    ui.colored_label(Color32::LIGHT_RED, error);
+                                    if error.contains("403") {
+                                        ui.label("The site refused access. Check the link on the source site or refresh it here.");
+                                    }
+                                }
+                                ui.horizontal_wrapped(|ui| {
+                                    let mut act = |label: &str, cmd| {
+                                        if ui.button(label).clicked() {
+                                            focus = Some(i.id);
+                                            command = Some((cmd, focus));
+                                        }
+                                    };
+                                    if i.live.is_some() {
+                                        act("Pause", Cmd::Stop);
+                                    } else if i.can_start() {
+                                        act(
+                                            if i.status == Status::Error {
+                                                "Retry"
+                                            } else {
+                                                "Resume"
+                                            },
+                                            Cmd::Resume,
+                                        );
+                                    }
+                                    if i.status == Status::Error && i.torrent.is_none() {
+                                        act("Refresh link", Cmd::RefreshAddress);
+                                    }
+                                    if i.torrent.is_some() {
+                                        act("Files", Cmd::TorrentFiles);
+                                    }
+                                    act("Properties", Cmd::Properties);
+                                    act("Folder", Cmd::OpenFolder);
+                                    if i.live.is_none() && ui.button("Remove").clicked(){self.dashboard.removing=vec![i.id];}
+                                    if ui.button("Speed graph").clicked(){self.dashboard.graph=Some(i.id);}
+                                    if i.live.is_some() && ui.button("Progress").clicked(){detail=Some(i.id);}
+                                });
+                            });
+                        });
+                    }
+                });
+                }
+                if split || inspector_only {
+                    ui.vertical(|ui| {
+                        ui.set_width(if split { width - list_width - 12.0 } else { width - 16.0 });
+                        ui.label(heading("Bonding inspector"));
+                        card(false).show(ui,|ui|{
+                            ui.set_width(ui.available_width());
+                            ui.label("Total download speed   ·   last 30 s");
+                            let rate=self.items.iter().filter(|i|i.live.is_some()).map(|i|i.rate()).sum::<f64>();
+                            ui.label(RichText::new(format!("{:.2} MiB/s",rate.abs()/1048576.0)).font(font("Numbers",24.0)));
+                            let (rect,_)=ui.allocate_exact_size(egui::vec2(ui.available_width(),38.0),egui::Sense::hover());
+                            let history=&self.dashboard.history;
+                            let peak=history.iter().map(|(_,v)|*v).fold(1.0,f64::max);
+                            let points:Vec<_>=history.iter().map(|(t,v)|egui::pos2(rect.right()-rect.width()*(now.duration_since(*t).as_secs_f32()/30.0).min(1.0),rect.bottom()-rect.height()*(*v/peak) as f32)).collect();
+                            if points.len()>1{ui.painter().add(egui::Shape::line(points,egui::Stroke::new(2.0,BLUE)));}
+                        });
+                        card(false).show(ui,|ui|{
+                            ui.set_width(ui.available_width());
+                            ui.label(heading("Local adapters"));
+                            let selected=focus.and_then(|id|self.dashboard.bytes.get(&id));
+                            if let Some((names,counts))=selected{
+                                for (n,(name,count)) in names.iter().zip(counts.iter()).enumerate(){
+                                    let bytes=count.load(Ordering::Relaxed);
+                                    let live=self.items.iter().any(|i|Some(i.id)==focus && i.live.is_some());
+                                    let rate=self.dashboard.sample.as_ref().and_then(|(_,_,_,rates)| rates.get(n)).copied().unwrap_or(0.0);
+                                    Frame::new().fill(Color32::from_rgb(33,35,35)).corner_radius(5).inner_margin(8).show(ui,|ui|{
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal_wrapped(|ui|{
+                                            ui.colored_label(lane_color(n),"●");
+                                            ui.label(RichText::new(name).strong());
+                                            if live {ui.label(RichText::new(format!("{:.1} MiB/s",rate/1048576.0)).font(font("Numbers",12.0)));}
+                                        });
+                                        ui.small(format!("{} received",model::size(bytes))).on_hover_text(format!("{bytes} bytes"));
+                                    });
+                                }
+                                ui.small("Selected download · current run");
+                            }else{
+                                for a in &self.dashboard.available {
+                                    let state=if self.settings.bonding_exclusions.contains(&a.name){"Excluded"}else{"Available"};
+                                    ui.label(format!("{}  ·  {state}",a.name));
+                                }
+                            }
+                            if ui.button("Manage connections").clicked(){bonding=true;}
+                        });
+                        if let Some(i)=items.iter().find(|i|Some(i.id)==focus && i.snap.is_some() && i.torrent.is_none() && i.video.is_none() && i.remote.is_none() && i.gallery.is_none()){
+                            card(false).show(ui,|ui|{
+                                ui.set_width(ui.available_width());
+                                ui.add(egui::Label::new(&i.file_name).truncate());
+                                chunk_map(ui,i,self.dashboard.bytes.get(&i.id));
+                            });
+                        }
+                    });
+                }
+            });
+        });
+        if !self.dashboard.removing.is_empty() {
+            self.dashboard.removing.retain(|id| eligible.contains(id));
+            let mut confirm = false;
+            let mut cancel = false;
+            let modal = egui::Modal::new(egui::Id::new("remove-dashboard"))
+                .frame(card(false))
+                .show(&ctx, |ui| {
+                    *ui.visuals_mut() = egui::Visuals::dark();
+                    ui.label(heading("Remove from Fastify?"));
+                    ui.label(format!(
+                        "Entries to remove: {}. Files stay on disk.",
+                        self.dashboard.removing.len()
+                    ));
+                    ui.horizontal(|ui| {
+                        cancel = ui.button("Cancel").clicked();
+                        confirm = ui.button("Remove from list").clicked();
+                    });
+                });
+            if confirm {
+                let ids = std::mem::take(&mut self.dashboard.removing);
+                self.remove_downloads(&ids, false);
+                return;
+            }
+            if cancel || modal.should_close() {
+                self.dashboard.removing.clear();
+            }
+        }
+        if self.dashboard.adding {
+            let mut accept = false;
+            let mut cancel = false;
+            let modal = egui::Modal::new(egui::Id::new("fastify-add"))
+                .frame(card(false))
+                .show(&ctx, |ui| {
+                    *ui.visuals_mut() = egui::Visuals::dark();
+                    ui.style_mut().override_font_id = Some(font("Body", 14.0));
+                    let (review, dismiss) = add_layout(ui, area.size(), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("One per line");
+                        if ui.button("Open torrent file").clicked() {
+                            command = Some((Cmd::OpenTorrentFile, None));
+                            cancel = true;
+                        }
+                        if ui.button("Advanced URL options").clicked() {
+                            command = Some((Cmd::AddUrl, None));
+                            cancel = true;
+                        }
+                    });
+                    if let Some((original,rx))=&self.dashboard.collecting {
+                        if let Ok(result)=rx.try_recv(){
+                            if original==&self.dashboard.links {
+                                match result {
+                                    Ok(files)=>{self.dashboard.links=files.join("\n");self.dashboard.page_note="Review collected links before continuing.".into();}
+                                    Err(e)=>self.dashboard.page_note=e
+                                }
+                            }else{self.dashboard.page_note="Input changed. Collection discarded.".into();}
+                            self.dashboard.collecting=None;
+                        }else{ctx.request_repaint_after(std::time::Duration::from_millis(200));}
+                    }
+                    ui.horizontal_wrapped(|ui|{
+                        if ui.button("Browser selection").on_hover_text("Copy linked text from a rendered page in your browser. Adds HTTPS links for review.").clicked(){
+                            let result=arboard::Clipboard::new().and_then(|mut c|c.get().html()).map_err(|_|"Select linked text in your browser and press Ctrl+C.".to_owned()).and_then(|h|mdm_engine::sites::copied_links(&h));
+                            match result {
+                                Ok(urls)=>{self.dashboard.paste_links(&urls.join("\n"));self.dashboard.page_note=format!("Added {} links. Review before continuing.",urls.len());}
+                                Err(e)=>self.dashboard.page_note=e
+                            }
+                        } ui.checkbox(&mut self.dashboard.nested,"Subfolders").on_hover_text("Public directory listings only. Up to four levels and 32 child folders.");
+                        let input=self.dashboard.links.trim();
+                        let page=url::Url::parse(input).ok().filter(|u| u.scheme()=="https" && u.username().is_empty() && u.password().is_none() && !input.chars().any(char::is_whitespace));
+                        if ui.add_enabled(page.is_some() && self.dashboard.collecting.is_none(),egui::Button::new("Collect from page")).on_hover_text("One public HTTPS listing. Replaces the page URL with supported file links for review.").clicked(){
+                            let page=page.unwrap();
+                            let opts=self.request_parts(&page,None,&Default::default(),true).opts;
+                            let (tx,rx)=std::sync::mpsc::channel();
+                            self.dashboard.collecting=Some((self.dashboard.links.clone(),rx));
+                            self.dashboard.page_note="Reading public page…".into();
+                            let nested=self.dashboard.nested;
+                            self.rt.spawn(async move {
+                                let result=tokio::time::timeout(std::time::Duration::from_secs(60),mdm_engine::sites::collect_listing(page,opts,nested)).await; let _=tx.send(result.unwrap_or_else(|_|Err("Collection timed out".into())));
+                            });
+                        }
+                    });
+                    if !self.dashboard.page_note.is_empty(){ui.small(&self.dashboard.page_note);}
+                    link_editor(
+                        ui,
+                        &mut self.dashboard.links,
+                        (area.height() - 360.0).clamp(96.0, 200.0),
+                    );
+                    let (unique, repeated, joined) = batch_lines(&self.dashboard.links);
+                    ui.label(format!(
+                        "Unique links  {}    ·    Repeats skipped  {}",
+                        unique.len(),
+                        repeated
+                    ));
+                    if let Some(n) = joined {
+                        ui.colored_label(
+                            Color32::YELLOW,
+                            format!("Line {n} may contain joined links. Put each on its own line."),
+                        );
+                    }
+                    ui.label(heading("Connections"));
+                    if self.settings.combine_networks {
+                        let names: Vec<_> = self
+                            .dashboard
+                            .available
+                            .iter()
+                            .filter(|a| !self.settings.bonding_exclusions.contains(&a.name) && !self.budget_hit(&a.name))
+                            .map(|a| a.name.as_str())
+                            .collect();
+                        ui.label(format!("Automatic  ·  {}", names.join(" + ")));
+                    } else {
+                        ui.label("System routing");
+                    }
+                    let valid = self
+                        .dashboard
+                        .links
+                        .lines()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .all(|s| {
+                            url::Url::parse(s).is_ok_and(|u| mdm_engine::supported(&u))
+                                || mdm_torrent::Source::magnet(s).is_some()
+                        });
+                    if !valid {
+                        ui.colored_label(Color32::LIGHT_RED, "Check the link on each line.");
+                    }
+                    self.dashboard.collecting.is_none() && valid && !self.dashboard.links.trim().is_empty()
+                    });
+                    accept = review;
+                    cancel |= dismiss;
+                });
+            if accept || cancel || modal.should_close() {
+                self.dashboard.collecting = None;
+                self.dashboard.page_note.clear();
+            }
+            if accept {
+                let links = batch_lines(&self.dashboard.links)
+                    .0
+                    .into_iter()
+                    .map(String::from)
+                    .collect();
+                self.dashboard.links.clear();
+                self.dashboard.adding = false;
+                self.dropped(links, &ctx);
+            } else if cancel || modal.should_close() {
+                self.dashboard.adding = false;
+            }
+        }
+        if let Some(id) = focus {
+            self.selection.set(id);
+        }
+        if cfg!(debug_assertions)
+            && self.dashboard.graph.is_none()
+            && std::env::var_os("FASTIFY_GRAPH_TEST").is_some()
+            && std::env::var_os("MDM_OFFSCREEN").is_some()
+        {
+            self.dashboard.graph = focus;
+        }
+        if let Some(id) = self.dashboard.graph.take()
+            && let Some(i) = self.items.iter().find(|i| i.id == id)
+        {
+            let routes = self.dashboard.bytes.get(&id);
+            let graph = &i.speed_history;
+            let builder = egui::ViewportBuilder::default()
+                .with_title("Fastify File Progress")
+                .with_inner_size([880., 740.])
+                .with_min_inner_size([440., 360.]);
+            let (closed, action) = ctx.show_viewport_immediate(
+                egui::ViewportId::from_hash_of("file-graph"),
+                builder,
+                |ui, _| {
+                    let close = dialogs::close_requested(ui);
+                    *ui.visuals_mut() = egui::Visuals::dark();
+                    let action = egui::CentralPanel::no_frame()
+                        .frame(
+                            Frame::new()
+                                .inner_margin(18)
+                                .fill(Color32::from_rgb(18, 19, 20)),
+                        )
+                        .show(ui, |ui| {
+                            ScrollArea::vertical()
+                                .show(ui, |ui| graph.draw(ui, i, routes))
+                                .inner
+                        })
+                        .inner;
+                    (close, action)
+                },
+            );
+            if !closed {
+                self.dashboard.graph = Some(id);
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            }
+            if let Some(cmd) = action {
+                self.selection.set(id);
+                command = Some((cmd, Some(id)));
+            }
+        }
+        if let Some(id) = detail {
+            self.open_item(id);
+        }
+        if let Some((cmd, id)) = command {
+            self.run(cmd, id, &ctx);
+        }
+        if bonding {
+            self.run(Cmd::Options, None, &ctx);
+            self.options = self.options.take().map(|o| o.on_page(12));
+        }
+    }
+}
+type Speeds = std::collections::BTreeMap<String, f64>;
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub struct FileGraph {
+    samples: std::collections::VecDeque<(i64, f64, Speeds)>,
+    totals: std::collections::BTreeMap<String, u64>,
+    #[serde(skip)]
+    active: bool,
+    #[serde(skip)]
+    previous: std::collections::HashMap<String, u64>,
+    names: Vec<String>,
+}
+
+impl FileGraph {
+    fn record(&mut self, item: &model::Item, routes: Option<&Counts>) {
+        let now = chrono::Utc::now()
+            .timestamp_millis()
+            .max(self.samples.back().map_or(0, |s| s.0));
+        let dt = self
+            .samples
+            .back()
+            .map_or(1., |s| ((now - s.0) as f64 / 1000.).max(0.001));
+        if dt < 0.75 && self.active && item.live.is_some() {
+            return;
+        }
+        let mut rates = Speeds::new();
+        let mut next = std::collections::HashMap::new();
+        if let Some((names, counts)) = routes {
+            for (name, count) in names.iter().zip(counts.iter()) {
+                if !self.names.contains(name) {
+                    self.names.push(name.clone());
+                }
+                let bytes = count.load(Ordering::Relaxed);
+                let delta = bytes.saturating_sub(*self.previous.get(name).unwrap_or(&0));
+                *self.totals.entry(name.clone()).or_default() += delta;
+                next.insert(name.clone(), bytes);
+                rates.insert(
+                    name.clone(),
+                    if item.live.is_some() {
+                        delta as f64 / dt / 1048576.
+                    } else {
+                        0.
+                    },
+                );
+            }
+        }
+        let total = if item.live.is_none() {
+            0.
+        } else if rates.is_empty() {
+            item.rate().abs() / 1048576.
+        } else {
+            rates.values().sum()
+        };
+        self.previous = next;
+        self.samples.push_back((now, total, rates));
+        self.active = item.live.is_some();
+        if self.samples.len() > 2048 {
+            // Preserve endpoints and keep samples spread across the whole run.
+            if let Some(index) = (1..self.samples.len() - 1)
+                .min_by_key(|&i| self.samples[i + 1].0 - self.samples[i - 1].0)
+            {
+                self.samples.remove(index);
+            }
+        }
+    }
+    pub(super) fn reset_counters(&mut self) {
+        self.previous.clear();
+        self.active = false;
+    }
+
+    fn plot(&self, ui: &mut Ui) {
+        let Some((now, _, _)) = self.samples.back() else {
+            return;
+        };
+        let span = ((*now - self.samples.front().unwrap().0) as f32 / 1000.).max(1.);
+        let peak = self.samples.iter().map(|s| s.1).fold(0.01, f64::max) * 1.12;
+        let (bounds, response) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), 194.), egui::Sense::hover());
+        let r = egui::Rect::from_min_max(
+            bounds.min + egui::vec2(62., 10.),
+            bounds.max - egui::vec2(20., 25.),
+        );
+        let paint = ui.painter();
+        for i in 0..=4 {
+            let fraction = i as f32 / 4.;
+            let y = r.bottom() - fraction * r.height();
+            paint.hline(
+                r.x_range(),
+                y,
+                egui::Stroke::new(1., Color32::from_gray(58)),
+            );
+            paint.text(
+                egui::pos2(r.left() - 8., y),
+                egui::Align2::RIGHT_CENTER,
+                format!("{:.3}", peak * fraction as f64),
+                font("Numbers", 11.),
+                Color32::LIGHT_GRAY,
+            );
+            paint.text(
+                egui::pos2(r.left() + fraction * r.width(), r.bottom() + 14.),
+                egui::Align2::CENTER_CENTER,
+                if i == 4 {
+                    "End".into()
+                } else {
+                    format!("-{:.1}s", span * (1. - fraction))
+                },
+                font("Numbers", 11.),
+                Color32::LIGHT_GRAY,
+            );
+        }
+        let x = |t| r.right() - r.width() * (*now - t) as f32 / 1000. / span;
+        for index in 0..=self.names.len() {
+            let mut last: Option<(i64, egui::Pos2)> = None;
+            for (t, total, rates) in &self.samples {
+                let speed = if index == 0 {
+                    *total
+                } else {
+                    rates
+                        .get(&self.names[index - 1])
+                        .copied()
+                        .unwrap_or_default()
+                };
+                let point = egui::pos2(x(*t), r.bottom() - r.height() * (speed / peak) as f32);
+                if let Some((time, prev)) = last
+                    && *t >= time
+                {
+                    paint.line_segment(
+                        [prev, point],
+                        egui::Stroke::new(if index == 0 { 3.5 } else { 1.7 }, lane_color(index)),
+                    );
+                }
+                last = Some((*t, point));
+            }
+        }
+        if let Some(pos) = response.hover_pos()
+            && let Some((t, total, rates)) = self
+                .samples
+                .iter()
+                .min_by(|a, b| (x(a.0) - pos.x).abs().total_cmp(&(x(b.0) - pos.x).abs()))
+        {
+            paint.vline(x(*t), r.y_range(), egui::Stroke::new(1., Color32::GRAY));
+            let mut label = format!("{:.1}s ago · {total:.2} MiB/s", (*now - *t) as f32 / 1000.);
+            for (name, v) in rates {
+                label.push_str(&format!("\n{name}   {v:.2} MiB/s"));
+            }
+            response.on_hover_text(label);
+        }
+    }
+
+    fn draw(&self, ui: &mut Ui, i: &model::Item, routes: Option<&Counts>) -> Option<Cmd> {
+        let mut action = None;
+        let Some((_, speed, rates)) = self.samples.back() else {
+            ui.label("History begins with your next transfer.");
+            return None;
+        };
+        ui.spacing_mut().item_spacing = egui::vec2(10., 10.);
+        ui.style_mut().override_font_id = Some(font("Body", 14.));
+        ui.label(heading(&i.file_name));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!(
+                "{} / {}",
+                model::size(i.downloaded),
+                i.size
+                    .map(model::size)
+                    .unwrap_or_else(|| "Unknown size".into())
+            ));
+            if let Some(size) = i.size
+                && *speed > 0.
+                && i.live.is_some()
+            {
+                let seconds =
+                    (size.saturating_sub(i.downloaded) as f64 / (speed * 1048576.)).ceil() as u64;
+                ui.label(format!("ETA {}m {}s", seconds / 60, seconds % 60));
+            }
+            if i.live.is_some() {
+                if ui.button("Pause transfer").clicked() {
+                    action = Some(Cmd::Stop);
+                }
+            } else if i.status == Status::Complete {
+                ui.label("Completed");
+            } else if ui.button("Resume").clicked() {
+                action = Some(Cmd::Resume);
+            }
+            if ui.button("Open folder").clicked() {
+                action = Some(Cmd::OpenFolder);
+            }
+        });
+        if let Some(size) = i.size.filter(|n| *n > 0) {
+            ui.add(egui::ProgressBar::new(i.downloaded as f32 / size as f32).show_percentage());
+        }
+        ui.horizontal_wrapped(|ui| {
+            for n in 0..=self.names.len() {
+                let (name, v) = if n == 0 {
+                    ("Combined speed", *speed)
+                } else {
+                    let name = &self.names[n - 1];
+                    (name.as_str(), rates.get(name).copied().unwrap_or_default())
+                };
+                card(false).show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        ui.colored_label(lane_color(n), name);
+                        if let Some(bytes) = self.totals.get(name) {
+                            ui.small(model::size(*bytes));
+                        }
+                        ui.label(RichText::new(format!("{v:.2} MiB/s")).font(font("Numbers", 16.)));
+                    })
+                });
+            }
+        });
+        card(false).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(heading("Throughput history"));
+            ui.small("MiB/s · Full transfer · sampled · Hover for readings");
+            self.plot(ui);
+        });
+        card(false).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            chunk_map(ui, i, routes);
+            ui.separator();
+            ui.label(format!(
+                "Source   {}    ·    Resume   {}",
+                i.url.host_str().unwrap_or("Local"),
+                match i.resumable {
+                    Some(true) => "Supported",
+                    Some(false) => "Unavailable",
+                    None => "Unknown",
+                }
+            ));
+            ui.label(format!("Save path   {}", i.dest.display()));
+        });
+        action
+    }
+}
+
+type Ledger = std::collections::BTreeMap<String, u64>;
+
+fn ledger_grant(
+    path: &std::path::Path,
+    ledger: &mut Ledger,
+    name: &str,
+    limit: u64,
+    wanted: u64,
+    overlap: u64,
+) -> std::io::Result<u64> {
+    use std::io::Write;
+    let used = ledger.get(name).copied().unwrap_or(0);
+    if wanted == 0 {
+        return Ok(used);
+    }
+    let grant = wanted.min(limit.saturating_sub(used));
+    if grant <= overlap {
+        return Ok(0);
+    }
+    let mut next = ledger.clone();
+    next.insert(name.into(), used + grant);
+    let tmp = path.with_extension("pending");
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(&serde_json::to_vec(&next)?)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(tmp, path)?;
+    *ledger = next;
+    Ok(grant)
+}
+
+use mdm_engine::download::PayloadGrant;
+
+pub(super) fn daily_grant(name:&str,limit:u64,wanted:u64)->Option<PayloadGrant>{
+    calendar(false)?.grant(name,limit,wanted)
+}
+pub(super) fn monthly_grant(name:&str,limit:u64,wanted:u64)->Option<PayloadGrant>{
+    calendar(true)?.grant(name,limit,wanted)
+}
+
+fn calendar_used(name:&str,monthly:bool)->u64 {
+    calendar(monthly).and_then(|account| account.ledger.lock().ok()
+        .map(|ledger| ledger.get(name).copied().unwrap_or(0))).unwrap_or(u64::MAX)
+}
+fn period_key(date:chrono::NaiveDate,monthly:bool)->String{
+    date.format(if monthly{"%Y-%m"}else{"%Y-%m-%d"}).to_string()
+}
+#[test]
+fn month_rollover(){
+    let key=|s:&str|period_key(s.parse().unwrap(),true);
+    assert_eq!(key("2024-02-01"),key("2024-02-29"));
+    assert_ne!(key("2024-02-29"),key("2024-03-01"));
+}
+struct Account {
+    path: std::path::PathBuf,
+    ledger: std::sync::Mutex<Ledger>,
+    reserved: std::sync::Mutex<std::collections::HashMap<String,Arc<AtomicU64>>>,
+}
+
+impl Account {
+    fn open(path: std::path::PathBuf) -> Option<Arc<Self>> {
+        let ledger: Ledger = match std::fs::read(&path) {
+            Ok(data) => serde_json::from_slice(&data).ok()?,
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound => Ledger::new(),
+            Err(_) => return None,
+        };
+        let reserved = ledger.iter().map(|(n,v)|(n.clone(),Arc::new(AtomicU64::new(*v)))).collect();
+        Some(Arc::new(Self { path, ledger:std::sync::Mutex::new(ledger),
+            reserved:std::sync::Mutex::new(reserved) }))
+    }
+
+    fn grant(self: Arc<Self>, name:&str, limit:u64, wanted:u64) -> Option<PayloadGrant> {
+        let name=name.to_owned();
+        let spent=self.reserved.lock().ok()?.entry(name.clone()).or_default().clone();
+        // Capture the original period even if the request crosses midnight.
+        PayloadGrant::reserve(spent,limit,wanted,Some(Box::new(move |bytes| {
+            let mut ledger=self.ledger.lock().map_err(|_|std::io::Error::other("Budget unavailable"))?;
+            ledger_grant(&self.path,&mut ledger,&name,u64::MAX,bytes,0)?;
+            Ok(())
+        })))
+    }
+}
+
+fn calendar(monthly:bool)->Option<Arc<Account>> {
+    static ACCOUNTS: std::sync::Mutex<Vec<Arc<Account>>> = std::sync::Mutex::new(Vec::new());
+    let path=mdm_ipc::data_dir()?.join(format!("ranges-{}.json",period_key(chrono::Local::now().date_naive(),monthly)));
+    let mut accounts=ACCOUNTS.lock().ok()?;
+    if let Some(account)=accounts.iter().find(|a|a.path==path) { return Some(account.clone()); }
+    let account=Account::open(path)?;
+    accounts.push(account.clone());
+    Some(account)
+}
+
+#[test]
+fn concurrent_partial_budget_survives_restart() {
+    let dir=tempfile::tempdir().unwrap();
+    let path=dir.path().join("day.json");
+    let account=Account::open(path.clone()).unwrap();
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            let account=account.clone();
+            s.spawn(move || account.grant("USB",800,100).unwrap().accept(25).unwrap());
+        }
+    });
+    let pending=account.clone().grant("USB",800,600).unwrap();
+    assert!(account.grant("USB",800,1).is_none());
+    // Disk contains only delivered bytes even before the pending worker exits.
+    let restored=Account::open(path).unwrap();
+    assert_eq!(restored.ledger.lock().unwrap()["USB"],200);
+    drop(pending);
+    restored.clone().grant("USB",800,600).unwrap().accept(600).unwrap();
+    assert!(restored.grant("USB",800,1).is_none());
+}
+
+#[test]
+fn daily_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("day.json");
+    assert_eq!(
+        ledger_grant(&path, &mut Ledger::new(), "USB", 100, 70, 0).unwrap(),
+        70
+    );
+    let mut restored = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        ledger_grant(&path, &mut restored, "USB", 100, 70, 0).unwrap(),
+        30
+    );
+}
+#[test]
+fn compact_review_footer_fits() {
+    for (w,h) in [(360.,320.),(520.,400.),(800.,600.),(1280.,720.)] {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w,h));
+        let mut links = format!("https://example.org/{}.zip\n", "x".repeat(110)).repeat(500);
+        let mut rect = screen;
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(egui::RawInput { screen_rect:Some(screen), ..Default::default() }, |_| {
+                rect = egui::Modal::new(egui::Id::new("test-add")).frame(card(false)).show(&ctx, |ui| {
+                    add_layout(ui, screen.size(), |ui| {
+                        ui.label("Multiple connections and long validation messages. ".repeat(40));
+                        link_editor(ui,&mut links,180.);
+                        true
+                    });
+                }).response.rect;
+            });
+            out.textures_delta.clear();
+        }
+        assert!(screen.expand(1.).contains_rect(rect), "{screen:?} vs {rect:?}");
+    }
+}
+#[cfg(test)]
+impl super::App {
+    pub(super) fn check_compact_paste(&mut self, ctx: &egui::Context) {
+        crate::theme::interface_fonts(ctx);
+        let links=(0..500).map(|i|format!("https://example.org/{i}/{}.zip","x".repeat(100))).collect::<Vec<_>>().join("\n");
+        self.dashboard.paste_links(&links);
+        for (w,h) in [(900.,600.),(600.,300.),(400.,350.)] {
+            let screen=egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(w,h));
+            for pass in 0..4 {
+                let mut out=ctx.run_ui(egui::RawInput{screen_rect:Some(screen),..Default::default()},|ui|self.fastify_home(ui,screen));
+                out.textures_delta.clear();
+                if pass==3 {
+                    for label in ["Cancel",if w<410. {"Review links"}else{"Review and choose folder"}] {
+                        assert!(out.shapes.iter().any(|s|match &s.shape {
+                            egui::Shape::Text(t) if t.galley.text()==label =>
+                                screen.intersect(s.clip_rect).expand(1.).contains_rect(egui::Rect::from_min_size(t.pos,t.galley.size())),
+                            _=>false
+                        }),"missing {label} at {w}x{h}");
+                    }
+                }
+            }
+        }
+        assert_eq!(self.dashboard.links.lines().count(),500);
+        self.dashboard.adding=false;
+    }
+}
+
+#[cfg(test)]
+impl super::App {
+    pub(super) fn exercise_reconnect(&mut self, ctx: &egui::Context) {
+        for _ in 0..2 {
+            self.poll(ctx);
+            assert_eq!(self.items[0].resumable,Some(true));
+            self.settings.combine_networks=true;
+            self.dashboard.available.clear();
+            self.dashboard.route_check=Some(std::time::Instant::now());
+            self.dashboard.bytes.insert(1,(vec!["Wi-Fi".into()],vec![AtomicU64::new(0)].into()));
+            self.settings.adapter_budget_mib.insert("USB".into(),2);
+            self.dashboard.retired.insert("USB".into(),2<<20);
+            self.dashboard.bytes.insert(1,(vec!["Wi-Fi".into(),"USB".into()],
+                vec![AtomicU64::new(0),AtomicU64::new(0)].into()));
+            self.dashboard.active_caps.insert(1,[("USB".to_string(),(2,0))].into());
+            self.reconcile_routes(["Wi-Fi".to_string()].into(),true);
+            assert!(!self.dashboard.rebinding.contains(&1),"reserved range cancelled");
+            self.settings.adapter_budget_mib.remove("USB");
+            self.reconcile_routes(Default::default(),true);
+            let start=std::time::Instant::now();
+            while self.items[0].live.is_some() {
+                self.poll(ctx);
+                assert!(start.elapsed().as_secs()<2);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            self.reconcile_routes(Default::default(),true);
+            assert!(self.dashboard.rebinding.contains(&1));
+            // Keep the actual HTTP request on loopback. Only adapter discovery is simulated.
+            self.settings.combine_networks=false;
+            self.reconcile_routes(["Wi-Fi".to_owned()].into(),true);
+            let job=&self.items[0].live.as_ref().unwrap().dl;
+            let before=job.snapshot().downloaded;
+            while job.snapshot().downloaded<=before+32768 {
+                assert!(start.elapsed().as_secs()<5);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+    }
+}
