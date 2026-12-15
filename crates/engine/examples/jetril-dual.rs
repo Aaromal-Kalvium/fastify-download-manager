@@ -5,7 +5,7 @@ use std::{env, path::Path};
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args().skip(1).collect();
     let [url, path, primary, secondary] = args.as_slice() else {
-        return Err("Usage: rillfetch-dual URL OUTPUT PRIMARY_ADAPTER SECONDARY_ADAPTER".into());
+        return Err("Usage: jetril-dual URL OUTPUT PRIMARY_ADAPTER SECONDARY_ADAPTER".into());
     };
     if primary.eq_ignore_ascii_case(secondary) {
         return Err("Choose two different adapters".into());

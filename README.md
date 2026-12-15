@@ -1,14 +1,18 @@
-# Fastify for Windows Â· Preview 13
+# Jetril for Windows - Preview 14
 
-Fastify is an independent fork of [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager). It can split a supported file across Wi-Fi, Ethernet and USB tethering. One connection is enough for ordinary downloads. The server must support byte ranges for bonding, and combining connections can be slower on some networks.
+Jetril is an independent fork of [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager). It can split a supported file across Wi-Fi, Ethernet and USB tethering. One connection is enough for ordinary downloads. The server must support byte ranges for bonding, and combining connections can be slower on some networks.
 
-**Modified 14 December 2026.** This source snapshot packages the 0.5.2-based Fastify changes, including the Windows dashboard, multi-adapter range scheduling, adapter budgets, persistent transfer graphs, Link Grabber recovery, page import and a local signed update flow. See [Changes and licensing](NOTICE.md). Original credits and warranty notices remain in place.
+**Modified 15 December 2026.** This source snapshot packages the 0.5.2-based Jetril changes, including the Windows dashboard, multi-adapter range scheduling, adapter budgets, persistent transfer graphs, Link Grabber recovery, page import and a local signed update flow. See [Changes and licensing](NOTICE.md). Original credits and warranty notices remain in place.
 
-## Help build Fastify
+## Download Jetril
 
-This is a **source preview**. There is no official Windows download yet. Read the [open dependency findings](VULNERABILITIES.md) before testing.
+[Windows x64 Setup](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/download/preview-14/Jetril-Preview-14-Windows-x64-Setup.exe) | [Portable ZIP](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/download/preview-14/Jetril-Preview-14-Windows-x64-Portable.zip) | [Source and checksums](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/tag/preview-14)
 
-We are looking for a **volunteer technical co-maintainer** with Rust and Windows networking experience. Start with a review or a reproducible test. [Find an opening or task](https://github.com/Aaromal-Kalvium/fastify-download-manager/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) and see [how reviews work](CONTRIBUTING.md). This is an unpaid community project. Testers with one network are welcome.
+Preview 14 is a test build without a publicly trusted Windows signature. Read the [open dependency findings](VULNERABILITIES.md) and verify SHA256SUMS.txt before use. Setup installs for the current user. For portable use, extract the entire ZIP to a writable folder and keep data beside Jetril.exe. Keep a backup of existing profiles before upgrading. Previous batch reviews can be imported. Older versions cannot read reviews saved in this preview.
+
+## Help build Jetril
+
+We are looking for a **volunteer technical co-maintainer** with Rust and Windows networking experience. Start with a review or a reproducible test. [Find an opening or task](https://github.com/Aaromal-Kalvium/jetril-download-manager/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) and see [how reviews work](CONTRIBUTING.md). This is an unpaid community project. Testers with one network are welcome.
 
 ## Build an isolated Windows copy
 
@@ -18,8 +22,8 @@ Use a 64-bit Windows machine with Rust stable (1.95 or newer, MSVC toolchain), V
 cargo fetch --locked
 cargo build --locked -p mdm-app
 New-Item -ItemType Directory -Force target/sandbox/data | Out-Null
-Copy-Item target/debug/misterdownloadmanager.exe target/sandbox/Fastify.exe
-./target/sandbox/Fastify.exe
+Copy-Item target/debug/misterdownloadmanager.exe target/sandbox/Jetril.exe
+./target/sandbox/Jetril.exe
 ~~~
 
 Keep the sandbox separate from installed copies. The adjacent data folder enables portable mode. A normal developer build needs no signing key. The Cargo package name and binary stem are inherited from MDM. The dashboard version comes from tools/preview-version.txt.
@@ -31,6 +35,22 @@ Keep the sandbox separate from installed copies. The adjacent data folder enable
 - [Security and releases](SECURITY.md) explains trust boundaries and pending release work.
 - [Source audit](AUDIT.md) records what was checked and what still needs review.
 
-The files under upstream/ describe the original project. Its installer, donation links, releases and issue tracker belong to MDM. Fastify has a [project issue tracker](https://github.com/Aaromal-Kalvium/fastify-download-manager/issues) and [release destination](https://github.com/Aaromal-Kalvium/fastify-download-manager/releases). The Windows installer accepts local signed packages. Automatic online installation is disabled.
+The files under upstream/ describe the original project. Its installer, donation links, releases and issue tracker belong to MDM. Jetril has a [project issue tracker](https://github.com/Aaromal-Kalvium/jetril-download-manager/issues) and [release destination](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases). The in-app updater accepts locally staged signed packages. Automatic online installation is disabled.
 
-See [notice review](NOTICE-REVIEW.md) and [dependency scan](VULNERABILITIES.md). To rebuild the fork icons on Windows, run ./tools/icon/build-fastify.ps1 before building.
+See [notice review](NOTICE-REVIEW.md) and [dependency scan](VULNERABILITIES.md). To rebuild the fork icons on Windows, run ./tools/icon/build-jetril.ps1 before building.
+
+## Package a Windows preview
+
+Use Python 3.11+, NSIS 3.13 and the Windows toolchain above. Start from a clean checkout. Use a fresh output directory outside the repository. Run the source checks before building. Release uploads are manual.
+
+~~~powershell
+python tools/check_source.py
+$env:RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=/build -C link-arg=/PDBALTPATH:%_PDB%"
+$env:CARGO_PROFILE_RELEASE_DEBUG="0"
+$env:CARGO_PROFILE_RELEASE_LTO="off"
+$env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16"
+cargo build --locked --release -p mdm-app
+python tools/package-jetril.py target/release/misterdownloadmanager.exe ../Jetril-output
+~~~
+
+The packaging script uses Git to archive the exact checkout. For a source ZIP without Git history, build the executable with Cargo or check out the release tag to reproduce packaging. Run the installer smoke test in a disposable account and verify the portable profile before distribution.

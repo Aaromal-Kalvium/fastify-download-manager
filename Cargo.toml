@@ -188,6 +188,11 @@ debug = "line-tables-only"
 # window built hidden stays hidden after its first frame (a start with the session waits in the
 # notification area, #226); a monitor that has just gone away has no size instead of a panic (#335). craft-libs can take the same commits to share one egui again.
 [patch.crates-io]
+# Use the upstream symbol reader with object 0.40 for RUSTSEC-2026-0344.
+wholesym = { path = "crates/wholesym-compat" }
+# Upstream fix for RUSTSEC-2026-0293 pending a published utp release.
+librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp.git", rev = "f119a999657d66fe2c2322613428241ce8a69f23" }
+
 # librqbit 9.1.0 with per-torrent rate limits that change while a torrent runs (#39), and a
 # magnet lookup's progress counted (#92), and every socket bound to one address (`bind_ip`,
 # #143), and every HTTP client of a session built through MDM's TLS setup (`configure_http_client`:

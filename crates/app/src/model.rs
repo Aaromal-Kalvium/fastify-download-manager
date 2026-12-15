@@ -356,7 +356,7 @@ pub struct Item {
     #[serde(default)]
     pub checksum: Option<mdm_engine::verify::Hash>,
     #[serde(default)]
-    pub speed_history: crate::app::fastify::FileGraph,
+    pub speed_history: crate::app::jetril::FileGraph,
     /// When the download was added ("Added" column), as `Last Try Date` is written. Downloads
     /// added before the column existed have none.
     #[serde(default)]

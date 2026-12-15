@@ -474,7 +474,7 @@ impl App {
         }
     }
 
-    pub(super) fn fastify_home(&mut self, parent: &mut Ui, area: egui::Rect) {
+    pub(super) fn jetril_home(&mut self, parent: &mut Ui, area: egui::Rect) {
         let ctx = parent.ctx().clone();
         parent
             .painter()
@@ -524,7 +524,7 @@ impl App {
                 egui::Image::new(egui::include_image!("../assets/icons/app/mdm-48.png"))
                     .fit_to_exact_size(egui::vec2(29.0, 29.0)),
             );
-            ui.label(heading("Fastify"));
+            ui.label(heading("Jetril"));
             if area.width() >= 880.0 {
                 ui.label("Download & Bonding Manager");
             }
@@ -570,18 +570,18 @@ impl App {
                     ("Video page", Cmd::VideoPage),
                     ("Scheduler", Cmd::Scheduler),
                     ("Speed limit", Cmd::LimiterSettings),
-                    ("Fastify updates", Cmd::CheckUpdates),
+                    ("Jetril updates", Cmd::CheckUpdates),
                 ] {
                     if ui.button(name).clicked() {
                         command = Some((cmd, None));
                         ui.close();
                     }
                 }
-                if ui.button("Fastify releases").clicked() {
+                if ui.button("Jetril releases").clicked() {
                     crate::launch::open(format!("{}/releases", crate::help::REPO));
                     ui.close();
                 }
-                if ui.button("Report a Fastify issue").clicked() {
+                if ui.button("Report a Jetril issue").clicked() {
                     crate::help::report_problem();
                     ui.close();
                 }
@@ -988,7 +988,7 @@ impl App {
                 .frame(card(false))
                 .show(&ctx, |ui| {
                     *ui.visuals_mut() = egui::Visuals::dark();
-                    ui.label(heading("Remove from Fastify?"));
+                    ui.label(heading("Remove from Jetril?"));
                     ui.label(format!(
                         "Entries to remove: {}. Files stay on disk.",
                         self.dashboard.removing.len()
@@ -1010,7 +1010,7 @@ impl App {
         if self.dashboard.adding {
             let mut accept = false;
             let mut cancel = false;
-            let modal = egui::Modal::new(egui::Id::new("fastify-add"))
+            let modal = egui::Modal::new(egui::Id::new("jetril-add"))
                 .frame(card(false))
                 .show(&ctx, |ui| {
                     *ui.visuals_mut() = egui::Visuals::dark();
@@ -1131,7 +1131,7 @@ impl App {
         }
         if cfg!(debug_assertions)
             && self.dashboard.graph.is_none()
-            && std::env::var_os("FASTIFY_GRAPH_TEST").is_some()
+            && std::env::var_os("JETRIL_GRAPH_TEST").is_some()
             && std::env::var_os("MDM_OFFSCREEN").is_some()
         {
             self.dashboard.graph = focus;
@@ -1142,7 +1142,7 @@ impl App {
             let routes = self.dashboard.bytes.get(&id);
             let graph = &i.speed_history;
             let builder = egui::ViewportBuilder::default()
-                .with_title("Fastify File Progress")
+                .with_title("Jetril File Progress")
                 .with_inner_size([880., 740.])
                 .with_min_inner_size([440., 360.]);
             let (closed, action) = ctx.show_viewport_immediate(
@@ -1641,7 +1641,7 @@ impl super::App {
                         screen_rect: Some(screen),
                         ..Default::default()
                     },
-                    |ui| self.fastify_home(ui, screen),
+                    |ui| self.jetril_home(ui, screen),
                 );
                 out.textures_delta.clear();
                 if pass == 3 {

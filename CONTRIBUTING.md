@@ -1,4 +1,4 @@
-# Contributing to Fastify
+# Contributing to Jetril
 
 Start with a reproducible issue and a small patch. State the expected and actual behavior, Windows version and whether the issue affects one connection or bonding. Use synthetic URLs and a fresh portable profile. Include tests that fail before the change. Preserve author credits, existing license headers and the GPL terms for covered changes.
 
@@ -8,7 +8,7 @@ Run the build in README.md first. From the source root run these commands.
 
 ~~~powershell
 cargo test --locked -p mdm-engine --lib --test e2e
-cargo test --locked -p mdm-app --bin misterdownloadmanager -- live_limits batch_crash app::fastify settings:: grabber dialogs:: help:: crashui::
+cargo test --locked -p mdm-app --bin misterdownloadmanager -- live_limits batch_crash app::jetril settings:: grabber dialogs:: help:: crashui::
 cargo build --locked -p mdm-crash --example crashy
 cargo test --locked -p mdm-crash --lib --test e2e
 ~~~

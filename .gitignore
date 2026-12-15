@@ -24,7 +24,7 @@
 *.sqlite*
 *.zip
 !crates/tools/tests/fixtures/MisterDownloadManager-9.9.9-x64.zip
-tools/fastify-signer.txt
+tools/*-signer.txt
 downloads.json*
 ipc.json
 ranges-*.json

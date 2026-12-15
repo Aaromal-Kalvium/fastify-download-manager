@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security reporting instructions
-    url: https://github.com/Aaromal-Kalvium/fastify-download-manager/security/policy
+    url: https://github.com/Aaromal-Kalvium/jetril-download-manager/security/policy
     about: Read before sending sensitive information.
   - name: Windows releases
-    url: https://github.com/Aaromal-Kalvium/fastify-download-manager/releases
-    about: Check published Fastify versions.
+    url: https://github.com/Aaromal-Kalvium/jetril-download-manager/releases
+    about: Check published Jetril versions.

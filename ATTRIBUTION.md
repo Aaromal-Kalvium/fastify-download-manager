@@ -46,4 +46,4 @@ desktop's icon theme).
 
 MDM contains no artwork, text or code from Internet Download Manager (see the README).
 
-The reviewed Fastify build ships a separate geometric download mark drawn by tools/icon/build-fastify.ps1. The upstream MDM icon generator would replace it. See NOTICE.md for font and artwork notices.
+The reviewed Jetril build ships a separate geometric download mark drawn by tools/icon/build-jetril.ps1. The upstream MDM icon generator would replace it. See NOTICE.md for font and artwork notices.

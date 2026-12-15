@@ -1,0 +1,64 @@
+"""Package a clean checkout after the locked x64 release build. Requires Python 3.11+ and NSIS 3."""
+import argparse
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import zipfile
+
+root = Path(__file__).resolve().parents[1]
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=root).decode().strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("exe", type=Path)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--compiler", default="makensis.exe")
+    args = parser.parse_args()
+    if git("status", "--porcelain"):
+        parser.error("Commit the source changes before packaging")
+    version = (root / "tools/preview-version.txt").read_text().strip()
+    if not version.isdecimal():
+        parser.error("Invalid preview number")
+    out = args.destination.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    prefix = f"Jetril-Preview-{version}"
+    app = out / "Jetril"
+    (app / "data").mkdir(parents=True)
+    shutil.copyfile(args.exe, app / "Jetril.exe")
+    for name in ["LICENSE", "NOTICE.md", "ATTRIBUTION.md"]:
+        shutil.copyfile(root / name, app / name)
+    notices = [*root.glob("notices/*.txt"), *root.glob("crates/app/*-OFL.txt"),
+               *root.glob("crates/app/assets/**/LICENSE"), root / "crates/geo/data/LICENSE-flag-icons",
+               root / "crates/geo/data/SOURCE.txt", root / "DEPENDENCIES.tsv", root / "NOTICE-REVIEW.md"]
+    with (app / "THIRD-PARTY.txt").open("w", encoding="utf-8") as stream:
+        for path in sorted(notices):
+            print(path.relative_to(root).as_posix(), path.read_text(encoding="utf-8-sig"),
+                  sep="\n\n", end="\n\n", file=stream)
+    (app / "START-HERE.txt").write_text(
+        f"Jetril Download Manager | Preview {version} | Windows x64\nSource {git('rev-parse', 'HEAD')}\n\n"
+        "Run Jetril.exe. Paste a direct link or one URL per line to review a batch.\n"
+        "For portable use, extract the whole ZIP to a writable folder. Keep the data folder beside the EXE.\n"
+        "Exit from the tray before replacing files. Back up the data folder before upgrades.\n"
+        "The installed app uses a roaming profile. Uninstalling preserves downloads and profile data.\n"
+        "Bonding requires compatible servers and can consume metered data. Check adapter settings first.\n"
+        "This test release has no publicly trusted Windows signature. Verify hashes before use.\n"
+        "https://github.com/Aaromal-Kalvium/jetril-download-manager/releases\n", encoding="utf-8")
+    with zipfile.ZipFile(out / f"{prefix}-Windows-x64-Portable.zip", "x", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(app.iterdir()):
+            archive.write(path, path.relative_to(out))
+    subprocess.run([args.compiler, "/V2", f"/DPREVIEW={version}", f"/DOUTDIR={out}",
+                    str(root / "tools/jetril-setup.nsi")], check=True)
+    git("archive", "--format=zip", f"--prefix={prefix}/", f"--output={out / (prefix + '-Source.zip')}", "HEAD")
+    with (out / "SHA256SUMS.txt").open("w", encoding="ascii", newline="\n") as checksums:
+        for path in sorted(out.glob("Jetril-*")):
+            with path.open("rb") as stream:
+                print(hashlib.file_digest(stream, "sha256").hexdigest(), path.name, sep="  ", file=checksums)
+
+
+if __name__ == "__main__":
+    main()

@@ -25,7 +25,7 @@ The following 25 packages lacked an obvious top-level notice. Each now has a ver
 | qrcodegen | 1.8.0 | Copyright and MIT grant in src/lib.rs |
 | rquickjs-core | 0.14.0 | [Upstream license at package revision](https://raw.githubusercontent.com/DelSkayn/rquickjs/d7ef5eeae702fea24c03643064de454f1c1dd4b0/LICENSE) |
 | rquickjs-sys | 0.14.0 | [Upstream license at package revision](https://raw.githubusercontent.com/DelSkayn/rquickjs/d7ef5eeae702fea24c03643064de454f1c1dd4b0/LICENSE) |
-| samply-symbols | 0.24.1 | Apache-2.0 option, standard text |
+| samply-symbols | 0.24.1 | Pinned Samply repository root licenses, also used for samply-debugid and samply-object as of 15 December 2026 |
 | scala-native-demangle | 0.0.6 | Apache-2.0 option, standard text |
 | spirv | 0.4.0+sdk-1.4.341.0 | Apache-2.0 option, standard text |
 | suppaftp | 12.2.1 | Apache-2.0 option, standard text |

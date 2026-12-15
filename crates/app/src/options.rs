@@ -305,7 +305,7 @@ impl OptionsDialog {
         let outcome = window(
             ctx,
             "options",
-            "Fastify Configuration",
+            "Jetril Configuration",
             [430.0, 506.0],
             false,
             LIGHT_BG(),

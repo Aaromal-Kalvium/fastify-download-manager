@@ -1,0 +1,13 @@
+[package]
+name = "wholesym"
+version = "0.8.1+jetril.1"
+description = "Private compatibility adapter for minidump-unwind 0.27"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+upstream = { package = "wholesym", git = "https://github.com/mstange/samply.git", rev = "fd99e04443f3fa8724bf6e4b93b04368e7841f53" }
+
+[lints]
+workspace = true
