@@ -16,3 +16,5 @@ The covered program is distributed under the GNU General Public License version 
 For a downloadable binary release, provide the matching complete corresponding source, build and installation scripts and applicable notices alongside it at no extra charge. Review dependencies, modified forks and non-system build inputs for that exact release. Preserve user-facing legal notices. Keep unrelated private signing credentials out of the source package. See GPL sections 4â€“6 in LICENSE.
 
 The 14 December 2026 reviewed candidate also changes application and extension icon assets, dependency versions, reporting links and GitHub configuration. It differs from the installed Preview 13 binary.
+
+15 December 2026. Preview 14 introduces Jetril branding, backward-compatible profile and batch loading, and per-user setup and portable packaging. The project includes a local symbol compatibility adapter and pinned dependency fixes described in VULNERABILITIES.md.
