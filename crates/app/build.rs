@@ -26,9 +26,10 @@ fn main() {
         println!("cargo:rerun-if-changed=assets/icons/app/mdm.ico");
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icons/app/mdm.ico")
-            .set("ProductName", "RillFetch")
-            .set("FileDescription", "RillFetch Download Manager")
-            .set("CompanyName", "Ahmed Nefzaoui")
+            .set("ProductName", "Jetril")
+            .set("FileDescription", "Jetril Download Manager")
+            .set("CompanyName", "Jetril contributors")
+            .set("ProductVersion", "0.5.2 Preview 14")
             .set(
                 "LegalCopyright",
                 "Copyright (C) 2026 Ahmed Nefzaoui. GPL-3.0-or-later.",

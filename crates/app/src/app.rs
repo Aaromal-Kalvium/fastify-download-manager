@@ -558,7 +558,7 @@ pub struct App {
     debrid: mdm_debrid::Debrid,
     debrid_from: u64,
     route: mdm_engine::Route,
-    dashboard: rillfetch::Dashboard,
+    dashboard: jetril::Dashboard,
     adapter_paused: Vec<u64>,
     find: Option<crate::find::Find>,
     /// The last search, for Find Next.
@@ -2633,8 +2633,8 @@ impl App {
             opts.calendar_reserves = names
                 .iter()
                 .map(|name| match self.settings.period(name) {
-                    2 => Some(rillfetch::monthly_grant as mdm_engine::download::CalendarGrant),
-                    1 => Some(rillfetch::daily_grant as mdm_engine::download::CalendarGrant),
+                    2 => Some(jetril::monthly_grant as mdm_engine::download::CalendarGrant),
+                    1 => Some(jetril::daily_grant as mdm_engine::download::CalendarGrant),
                     _ => None,
                 })
                 .collect();
@@ -5359,7 +5359,7 @@ impl App {
                 #[cfg(windows)]
                 if let Err(e) = preview::check() {
                     rfd::MessageDialog::new()
-                        .set_title("RillFetch updates")
+                        .set_title("Jetril updates")
                         .set_description(e.to_string())
                         .show();
                 }
@@ -6620,13 +6620,13 @@ impl App {
         // left as the progress window's.
         let mut full = self.drawn_caption(ui, full);
         if !self.dashboard.advanced {
-            self.rillfetch_home(ui, full);
+            self.jetril_home(ui, full);
             return;
         }
         if ui
             .put(
                 egui::Rect::from_min_size(full.min, egui::vec2(150.0, 25.0)),
-                egui::Button::new("Back to RillFetch"),
+                egui::Button::new("Back to Jetril"),
             )
             .clicked()
         {
@@ -7707,7 +7707,7 @@ impl App {
         if let Err(error) = saved {
             self.grabber = None;
             dialogs::tell(
-                "RillFetch",
+                "Jetril",
                 format!(
                     "Queue save failed. Check the queue before reopening the previous review. {error}"
                 ),
@@ -9417,10 +9417,10 @@ mod window_thread_tests {
     }
 }
 
+#[path = "jetril.rs"]
+pub(crate) mod jetril;
 #[path = "preview.rs"]
 pub(crate) mod preview;
-#[path = "rillfetch.rs"]
-pub(crate) mod rillfetch;
 
 /// Kill only disposable test processes, on both sides of a partial queue save.
 #[cfg(all(test, windows))]
@@ -9428,7 +9428,7 @@ pub(crate) mod rillfetch;
 fn batch_crash_restart() {
     use std::process::Command;
     use std::time::{Duration, Instant};
-    const PHASE: &str = "RILLFETCH_TEST_BATCH_PHASE";
+    const PHASE: &str = "JETRIL_TEST_BATCH_PHASE";
 
     if let Ok(phase) = std::env::var(PHASE) {
         let dir = mdm_ipc::portable_dir().unwrap();
@@ -9543,7 +9543,7 @@ fn live_limits_restart() {
         .enable_all()
         .build()
         .unwrap();
-    if let Ok(phase) = std::env::var("RILLFETCH_LIMIT_PHASE") {
+    if let Ok(phase) = std::env::var("JETRIL_LIMIT_PHASE") {
         let dir = mdm_ipc::portable_dir().unwrap();
         assert_eq!(mdm_ipc::data_dir().unwrap(), dir);
         assert!(dir.join("limit-test").exists());
@@ -9571,10 +9571,7 @@ fn live_limits_restart() {
             app.settings.limiter_on_startup = true;
             let mut item = Item::new(
                 1,
-                std::env::var("RILLFETCH_TEST_URL")
-                    .unwrap()
-                    .parse()
-                    .unwrap(),
+                std::env::var("JETRIL_TEST_URL").unwrap().parse().unwrap(),
                 file.clone(),
                 Category::of("check.bin"),
             );
@@ -9656,13 +9653,10 @@ fn live_limits_restart() {
         assert!(
             std::process::Command::new(&exe)
                 .args(["--exact", "app::live_limits_restart", "--nocapture"])
-                .env("RILLFETCH_LIMIT_PHASE", phase)
+                .env("JETRIL_LIMIT_PHASE", phase)
                 .env("MDM_OFFSCREEN", "1")
                 .env("MDM_DATA_DIR", &dir)
-                .env(
-                    "RILLFETCH_TEST_URL",
-                    server.url("/gen/2M/check.bin?seed=23")
-                )
+                .env("JETRIL_TEST_URL", server.url("/gen/2M/check.bin?seed=23"))
                 .status()
                 .unwrap()
                 .success()

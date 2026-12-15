@@ -598,7 +598,7 @@ wgpu-hal	30.0.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.i
 wgpu-naga-bridge	30.0.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
 wgpu-types	30.0.1	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
 wholesym	0.8.1	MIT OR Apache-2.0	git+https://github.com/mstange/samply.git?rev=fd99e04443f3fa8724bf6e4b93b04368e7841f53#fd99e04443f3fa8724bf6e4b93b04368e7841f53
-wholesym	0.8.1+rillfetch.1	GPL-3.0-or-later	workspace
+wholesym	0.8.1+jetril.1	GPL-3.0-or-later	workspace
 win32job	2.0.3	MIT OR Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
 winapi	0.3.9	MIT/Apache-2.0	registry+https://github.com/rust-lang/crates.io-index
 winapi-util	0.1.11	Unlicense OR MIT	registry+https://github.com/rust-lang/crates.io-index

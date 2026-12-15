@@ -4878,7 +4878,7 @@ dependencies = [
  "object",
  "scroll 0.13.0",
  "tracing",
- "wholesym 0.8.1+rillfetch.1",
+ "wholesym 0.8.1+jetril.1",
 ]
 
 [[package]]
@@ -9280,7 +9280,7 @@ dependencies = [
 
 [[package]]
 name = "wholesym"
-version = "0.8.1+rillfetch.1"
+version = "0.8.1+jetril.1"
 dependencies = [
  "wholesym 0.8.1",
 ]

@@ -14,7 +14,7 @@ def inspect(name,data):
         with zipfile.ZipFile(io.BytesIO(data)) as fixture:
             if sorted(fixture.read(x) for x in fixture.namelist())!=[b'licence',b'new program']:raise ValueError(name)
     # The intentional repository URL includes the owner's GitHub handle.
-    public=b'Aaromal-Kalvium/rillfetch-download-manager'
+    public=b'Aaromal-Kalvium/jetril-download-manager'
     scanned=data.replace(public,b'REPO')
     if len(personal)>5 and any(personal.lower().encode(enc) in scanned.lower() for enc in ['utf8','utf-16le']):raise ValueError(name)
     if name=='crates/tools/src/proc.rs':
