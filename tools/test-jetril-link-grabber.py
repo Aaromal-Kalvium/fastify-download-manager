@@ -1,0 +1,73 @@
+"""Run from the repository root with Python, Playwright and Chromium."""
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+from playwright.sync_api import sync_playwright, expect
+
+fixture = '<div id="sel"><a href="/one?x=1&amp;y=2#part01.rar">One</a> https://fixture.test/book.pdf?token=abc!</div>'
+fixture += '<a href="/one?x=1&amp;y=2#part01.rar">Duplicate</a>'
+fixture += '<a href="magnet:?xt=urn:btih:' + 'a'*40 + '">Torrent</a>'
+fixture += ''.join(f'<a href="{url}">Skip</a>' for url in
+                   ('#skip','javascript:void(0)','mailto:a@example.org','https://user:pass@fixture.test/'))
+fixture += ''.join(f'<a href="/file{i}.zip">Part</a>' for i in range(500))
+
+with sync_playwright() as p, tempfile.TemporaryDirectory() as temp:
+    ext = Path(temp)/'extension'
+    shutil.copytree('extension/jetril-grabber', ext)
+    manifest = json.loads((ext/'manifest.json').read_text())
+    assert set(manifest['permissions']) == {'activeTab','scripting','clipboardWrite'}
+    assert 'host_permissions' not in manifest
+    # Simulate the browser toolbar grant for the intercepted fixture only.
+    manifest['host_permissions'] = ['https://fixture.test/*']
+    manifest['background'] = {'service_worker':'test.js'}
+    (ext/'manifest.json').write_text(json.dumps(manifest))
+    (ext/'test.js').write_text('chrome.runtime.onInstalled.addListener(()=>{});')
+    ctx = p.chromium.launch_persistent_context(
+        str(Path(temp)/'user'), headless=True, channel='chromium',
+        executable_path=os.getenv('JETRIL_CHROME'),
+        args=[f'--disable-extensions-except={ext}', f'--load-extension={ext}'])
+    try:
+        worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
+        page = ctx.pages[0]
+        ctx.route('https://fixture.test/**', lambda r:r.fulfill(content_type='text/html',body=fixture))
+        page.goto('https://fixture.test/index')
+        page.locator('#sel').evaluate('(e)=>window.getSelection().selectAllChildren(e)')
+        popup = ctx.new_page()
+        popup.set_default_timeout(4000)
+        popup.set_viewport_size({'width':410,'height':500})
+        # Run the popup in a tab, target the fixture and avoid changing the system clipboard.
+        popup.add_init_script("""const queryTabs = chrome.tabs.query.bind(chrome.tabs);
+            chrome.tabs.query = () => queryTabs({url:'https://fixture.test/*'});
+            Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>window.copied=t}});""")
+        popup.goto(worker.url.replace('test.js','popup.html'))
+        expect(popup.locator('#count')).to_have_text('2 of 503 links')
+        popup.click('#copy')
+        assert popup.evaluate('window.copied').splitlines() == [
+            'https://fixture.test/one?x=1&y=2#part01.rar','https://fixture.test/book.pdf?token=abc!']
+        popup.click('#page')
+        popup.check('#all')
+        popup.fill('#search','file')
+        expect(popup.locator('#count')).to_have_text('500 of 503 links')
+        assert popup.evaluate("document.querySelector('footer').getBoundingClientRect().bottom <= 500")
+        popup.click('#copy')
+        links = [f'https://fixture.test/file{i}.zip' for i in range(500)]
+        assert popup.evaluate('window.copied').splitlines() == links
+        with popup.expect_download() as download:
+            popup.click('#save')
+        assert download.value.path().read_text().splitlines() == links
+        popup.fill('#search','')
+        popup.select_option('#kind','Torrents')
+        expect(popup.locator('#count')).to_have_text('1 of 503 links')
+        popup.uncheck('#all')
+        expect(popup.locator('#copy')).to_be_disabled()
+        popup.fill('#search','absent')
+        expect(popup.locator('#save')).to_be_disabled()
+        page.goto('about:blank')
+        popup.click('#refresh')
+        expect(popup.locator('#status')).to_have_text('Page unavailable')
+        print('PASS selection, deduplication, URL safety, 500 links, filters, layout, copy, save and unavailable tab')
+    finally:
+        ctx.close()
