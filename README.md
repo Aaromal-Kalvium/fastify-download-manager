@@ -10,6 +10,10 @@ Jetril is an independent fork of [Mister Download Manager](https://github.com/an
 
 Preview 14 is a test build without a publicly trusted Windows signature. Read the [open dependency findings](VULNERABILITIES.md) and verify SHA256SUMS.txt before use. Setup installs for the current user. For portable use, extract the entire ZIP to a writable folder and keep data beside Jetril.exe. Keep a backup of existing profiles before upgrading. Previous batch reviews can be imported. Older versions cannot read reviews saved in this preview.
 
+## Browser extension
+
+[Download Jetril Link Grabber for Chrome and Edge](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/tag/link-grabber-v1.0.0). [Install it](extension/jetril-grabber/README.md), select links, click **Copy for Jetril** and press **Ctrl+V** in the dashboard.
+
 ## Help build Jetril
 
 We are looking for a **volunteer technical co-maintainer** with Rust and Windows networking experience. Start with a review or a reproducible test. [Find an opening or task](https://github.com/Aaromal-Kalvium/jetril-download-manager/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) and see [how reviews work](CONTRIBUTING.md). This is an unpaid community project. Testers with one network are welcome.
