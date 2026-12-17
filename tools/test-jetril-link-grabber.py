@@ -7,7 +7,7 @@ import tempfile
 
 from playwright.sync_api import sync_playwright, expect
 
-fixture = '<div id="sel"><a href="/one?x=1&amp;y=2#part01.rar">One</a> https://fixture.test/book.pdf</div>'
+fixture = '<div id="sel"><a href="/one?x=1&amp;y=2#part01.rar">One</a> https://fixture.test/book.pdf?token=abc!</div>'
 fixture += '<a href="/one?x=1&amp;y=2#part01.rar">Duplicate</a>'
 fixture += '<a href="magnet:?xt=urn:btih:' + 'a'*40 + '">Torrent</a>'
 fixture += ''.join(f'<a href="{url}">Skip</a>' for url in
@@ -46,7 +46,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as temp:
         expect(popup.locator('#count')).to_have_text('2 of 503 links')
         popup.click('#copy')
         assert popup.evaluate('window.copied').splitlines() == [
-            'https://fixture.test/one?x=1&y=2#part01.rar','https://fixture.test/book.pdf']
+            'https://fixture.test/one?x=1&y=2#part01.rar','https://fixture.test/book.pdf?token=abc!']
         popup.click('#page')
         popup.check('#all')
         popup.fill('#search','file')

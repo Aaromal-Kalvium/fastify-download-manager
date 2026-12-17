@@ -1,8 +1,8 @@
-# Jetril Link Grabber 1.0.0
+# Jetril Link Grabber 1.0.1
 
 Collect links from a page in Chrome or Edge and review them in Jetril for Windows Preview 14.
 
-1. Extract Jetril-Link-Grabber-1.0.0.zip into a permanent folder. Keep that folder after installation.
+1. Extract Jetril-Link-Grabber-1.0.1.zip into a permanent folder. Keep that folder after installation.
 2. Open chrome://extensions or edge://extensions and enable Developer mode.
 3. Click **Load unpacked** and choose the extracted folder containing manifest.json. Pin Jetril Link Grabber.
 4. Visit a normal web page. Optionally highlight a group of links before clicking the extension. Highlighted links start selected.

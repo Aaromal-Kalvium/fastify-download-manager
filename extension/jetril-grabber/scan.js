@@ -24,8 +24,11 @@ function grabPage() {
   }
   function plain(text, selected) {
     for (const m of text.matchAll(/(?:https?:\/\/|magnet:\?)[^\s<>"`]+/gi)) {
-      let value = m[0].replace(/[.,;!]+$/, "");
-      if (value.endsWith(")") && !value.includes("(")) value = value.slice(0,-1);
+      // A query or fragment may end in literal punctuation, including signed tokens.
+      let value = m[0];
+      if (!/[?#]/.test(value)) value = value.replace(/[.,;!]+$/, "");
+      if (m.index > 0 && text[m.index - 1] === "(" && value.endsWith(")") &&
+          value.split(")").length > value.split("(").length) value = value.slice(0,-1);
       add(value, selected);
     }
   }

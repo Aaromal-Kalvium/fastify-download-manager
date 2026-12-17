@@ -12,7 +12,7 @@ Preview 14 is a test build without a publicly trusted Windows signature. Read th
 
 ## Browser extension
 
-[Download Jetril Link Grabber for Chrome and Edge](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/tag/link-grabber-v1.0.0). [Install it](extension/jetril-grabber/README.md), select links, click **Copy for Jetril** and press **Ctrl+V** in the dashboard.
+[Download Jetril Link Grabber for Chrome and Edge](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/tag/link-grabber-v1.0.1). [Install it](extension/jetril-grabber/README.md), select links, click **Copy for Jetril** and press **Ctrl+V** in the dashboard.
 
 ## Help build Jetril
 
