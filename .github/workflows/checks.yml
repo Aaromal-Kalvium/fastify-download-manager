@@ -25,6 +25,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: cargo fmt --all -- --check
+      - run: cargo test --locked -p mdm-ipc
       - run: cargo build --locked -p mdm-app
       - run: cargo clippy --locked -p mdm-engine -p mdm-app --all-targets
       - run: cargo test --locked -p mdm-engine --lib --test e2e

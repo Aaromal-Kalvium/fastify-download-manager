@@ -8,6 +8,8 @@ const types = {
 };
 let items = [], visible = [], selectionOnly = false, message = "", error = "";
 const picked = new Set();
+let sending = false;
+let sentBatch = "";
 function classify(item) {
   const ext = item.name.match(/\.([a-z0-9]{1,7})$/i)?.[1].toLowerCase();
   item.kind = item.magnet ? "Torrents" :
@@ -21,7 +23,8 @@ function update() {
   el("all").checked = !!n && n === visible.length;
   el("all").indeterminate = n > 0 && n < visible.length;
   el("save").disabled = el("copy").disabled = !n;
-  el("copy").textContent = n ? "Copy for Jetril (" + n + ")" : "Copy for Jetril";
+  el("send").disabled = sending || !n || batch() === sentBatch;
+  el("send").textContent = sending ? "Sendingâ€¦" : "Send to Jetril";
   el("status").textContent = message || (n + " selected in this view");
 }
 function draw() {
@@ -65,7 +68,7 @@ function draw() {
 }
 async function scan() {
   el("refresh").disabled = true;
-  items = []; error = "Scanning…"; message = error;
+  items = []; error = "Scanningâ€¦"; message = error;
   el("kind").value = el("search").value = "";
   picked.clear();
   draw();
@@ -98,10 +101,42 @@ el("all").onchange = () => {
   update();
 };
 function batch() { return marked().map(i => i.href).join("\r\n"); }
+el("send").onclick = async () => {
+  const links = marked().map(item => item.href);
+  if (sending || !links.length) return;
+  if (new TextEncoder().encode(JSON.stringify({links})).length > 1048576) {
+    el("status").textContent = "Batch over 1 MiB. Select fewer links or copy them.";
+    return;
+  }
+  sending = true;
+  update();
+  let note = "Check Jetril for the batch before retrying.";
+  try {
+    const reply = await chrome.runtime.sendNativeMessage("org.jetril.grabber", {links});
+    if (reply?.status === "accepted") {
+      sentBatch = links.join("\r\n");
+      note = "Sent " + links.length + " to Jetril for review.";
+    } else if (reply?.status === "upgrade") {
+      note = "Exit the older app and open Jetril Preview 15.";
+    } else if (["invalid", "rejected"].includes(reply?.status)) {
+      note = "Batch rejected. Check the links or copy them.";
+    } else if (reply?.status === "offline") {
+      note = "Open Jetril Preview 15 and try again.";
+    }
+  } catch (err) {
+    if (/not found|forbidden|failed to start/i.test(err.message)) {
+      note = "Install Jetril Preview 15 or use Copy links.";
+    }
+  } finally {
+    sending = false;
+    update();
+    el("status").textContent = note;
+  }
+};
 el("copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(batch());
-    el("status").textContent = "Copied. Switch to the Jetril dashboard.";
+    el("status").textContent = "Copied. Press Ctrl+V on the Jetril dashboard.";
   } catch { el("status").textContent = "Clipboard unavailable. Save a text file instead."; }
 };
 el("save").onclick = () => {

@@ -18,8 +18,14 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as temp:
     ext = Path(temp)/'extension'
     shutil.copytree('extension/jetril-grabber', ext)
     manifest = json.loads((ext/'manifest.json').read_text())
-    assert set(manifest['permissions']) == {'activeTab','scripting','clipboardWrite'}
+    assert set(manifest['permissions']) == {'activeTab','scripting','clipboardWrite','nativeMessaging'}
     assert 'host_permissions' not in manifest
+    import base64, hashlib
+    key = hashlib.sha256(base64.b64decode(manifest['key'])).hexdigest()[:32]
+    extension_id = ''.join(chr(ord('a') + int(x, 16)) for x in key)
+    host = json.loads(Path('tools/org.jetril.grabber.json').read_text())
+    assert host['allowed_origins'] == [f'chrome-extension://{extension_id}/']
+    assert host['allowed_origins'][0] in Path('crates/ipc/src/bin/jetril-bridge.rs').read_text()
     # Simulate the browser toolbar grant for the intercepted fixture only.
     manifest['host_permissions'] = ['https://fixture.test/*']
     manifest['background'] = {'service_worker':'test.js'}
@@ -52,9 +58,20 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as temp:
         popup.fill('#search','file')
         expect(popup.locator('#count')).to_have_text('500 of 503 links')
         assert popup.evaluate("document.querySelector('footer').getBoundingClientRect().bottom <= 500")
+        popup.evaluate("""() => {
+            window.sent = [];
+            chrome.runtime.sendNativeMessage = async (host, data) => {
+                window.sent.push({host, data});
+                return {status: 'accepted'};
+            };
+        }""")
+        popup.click('#send')
+        expect(popup.locator('#send')).to_be_disabled()
         popup.click('#copy')
         links = [f'https://fixture.test/file{i}.zip' for i in range(500)]
         assert popup.evaluate('window.copied').splitlines() == links
+        assert popup.evaluate('window.sent') == [{'host':host['name'], 'data':{'links':links}}]
+        assert popup.evaluate("document.body.scrollWidth <= 410")
         with popup.expect_download() as download:
             popup.click('#save')
         assert download.value.path().read_text().splitlines() == links

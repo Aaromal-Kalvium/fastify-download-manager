@@ -8826,7 +8826,18 @@ impl App {
             handled = true;
             match inc.reply {
                 Some(reply) => {
-                    let _ = reply.send(self.answer(&inc.cmd));
+                    let answer = if let Some(links) = inc.cmd.browser_links {
+                        if !inc.cmd.remote && !self.headless && self.dashboard.browser_batch(&links)
+                        {
+                            self.show_window(ctx);
+                            "review-open".to_owned()
+                        } else {
+                            "review-rejected".to_owned()
+                        }
+                    } else {
+                        self.answer(&inc.cmd)
+                    };
+                    let _ = reply.send(answer);
                 }
                 None => self.handle_command(inc.cmd, ctx),
             }
