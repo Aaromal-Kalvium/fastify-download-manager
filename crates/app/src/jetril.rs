@@ -114,6 +114,27 @@ fn chunk_offsets() {
 }
 
 #[test]
+fn browser_review_only() {
+    let mut d = Dashboard::default();
+    d.links = "https://example.org/draft".into();
+    let good = "https://example.org/test.zip?token=abc!";
+    for bad in [
+        "file:///test",
+        "https://example.org/\nfoo",
+        "https://user@example.org/",
+    ] {
+        assert!(!d.browser_batch(&[good.into(), bad.into()]));
+        assert!(!d.adding);
+        assert_eq!(d.links, "https://example.org/draft");
+    }
+    assert!(!d.browser_batch(&[]));
+    assert!(!d.browser_batch(&vec![good.into(); 5001]));
+    assert!(d.browser_batch(&[good.into()]));
+    assert!(d.adding);
+    assert_eq!(d.links, format!("https://example.org/draft\n{good}"));
+}
+
+#[test]
 fn dashboard_bulk_actions() {
     let mut d = Dashboard::default();
     d.links = "https://example.org/old".into();
@@ -283,6 +304,26 @@ impl Dashboard {
     }
     fn exhausted(&self, name: &str, limit: u64) -> bool {
         limit > 0 && self.used(name) / 1048576 >= limit
+    }
+
+    pub(super) fn browser_batch(&mut self, links: &[String]) -> bool {
+        if links.is_empty()
+            || links.len() > 5000
+            || links.iter().any(|s| {
+                s.len() > 16384
+                    || s.contains(char::is_whitespace)
+                    || s.contains(char::is_control)
+                    || !(url::Url::parse(s).is_ok_and(|u| {
+                        matches!(u.scheme(), "http" | "https")
+                            && u.username().is_empty()
+                            && u.password().is_none()
+                    }) || mdm_torrent::Source::magnet(s).is_some())
+            })
+        {
+            return false;
+        }
+        self.paste_links(&links.join("\n"));
+        true
     }
 
     fn paste_links(&mut self, text: &str) {

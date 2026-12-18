@@ -39,6 +39,10 @@ Section "Jetril"
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "${OUTDIR}\Jetril\Jetril.exe"
+  File "${OUTDIR}\Jetril\jetril-bridge.exe"
+  File "${OUTDIR}\Jetril\org.jetril.grabber.json"
+  WriteRegStr HKCU "Software\Google\Chrome\NativeMessagingHosts\org.jetril.grabber" "" "$INSTDIR\org.jetril.grabber.json"
+  WriteRegStr HKCU "Software\Microsoft\Edge\NativeMessagingHosts\org.jetril.grabber" "" "$INSTDIR\org.jetril.grabber.json"
   File "${OUTDIR}\Jetril\LICENSE"
   File "${OUTDIR}\Jetril\NOTICE.md"
   File "${OUTDIR}\Jetril\ATTRIBUTION.md"
@@ -63,6 +67,16 @@ Section "Uninstall"
   IfErrors 0 +3
     MessageBox MB_ICONSTOP "Exit Jetril from the notification area and try again." /SD IDOK
     Abort
+  ReadRegStr $0 HKCU "Software\Google\Chrome\NativeMessagingHosts\org.jetril.grabber" ""
+  ${If} $0 == "$INSTDIR\org.jetril.grabber.json"
+    DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\org.jetril.grabber"
+  ${EndIf}
+  ReadRegStr $0 HKCU "Software\Microsoft\Edge\NativeMessagingHosts\org.jetril.grabber" ""
+  ${If} $0 == "$INSTDIR\org.jetril.grabber.json"
+    DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\org.jetril.grabber"
+  ${EndIf}
+  Delete "$INSTDIR\org.jetril.grabber.json"
+  Delete "$INSTDIR\jetril-bridge.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE.md"
   Delete "$INSTDIR\ATTRIBUTION.md"

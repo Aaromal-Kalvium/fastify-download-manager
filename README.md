@@ -1,10 +1,10 @@
-# Jetril for Windows - Preview 14
+# Jetril for Windows - Preview 15 development
 
 Jetril is an independent fork of [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager). It can split a supported file across Wi-Fi, Ethernet and USB tethering. One connection is enough for ordinary downloads. The server must support byte ranges for bonding, and combining connections can be slower on some networks.
 
-**Modified 15 December 2026.** This source snapshot packages the 0.5.2-based Jetril changes, including the Windows dashboard, multi-adapter range scheduling, adapter budgets, persistent transfer graphs, Link Grabber recovery, page import and a local signed update flow. See [Changes and licensing](NOTICE.md). Original credits and warranty notices remain in place.
+**Modified 18 December 2026.** This source snapshot packages the 0.5.2-based Jetril changes, including the Windows dashboard, multi-adapter range scheduling, adapter budgets, persistent transfer graphs, Link Grabber recovery, page import and a local signed update flow. See [Changes and licensing](NOTICE.md). Original credits and warranty notices remain in place.
 
-## Download Jetril
+## Download Jetril Preview 14
 
 [Windows x64 Setup](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/download/preview-14/Jetril-Preview-14-Windows-x64-Setup.exe) | [Portable ZIP](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/download/preview-14/Jetril-Preview-14-Windows-x64-Portable.zip) | [Source and checksums](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/tag/preview-14)
 
@@ -12,7 +12,7 @@ Preview 14 is a test build without a publicly trusted Windows signature. Read th
 
 ## Browser extension
 
-[Download Jetril Link Grabber for Chrome and Edge](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/tag/link-grabber-v1.0.1). [Install it](extension/jetril-grabber/README.md), select links, click **Copy for Jetril** and press **Ctrl+V** in the dashboard.
+[Link Grabber 1.1](extension/jetril-grabber/README.md) adds **Send to Jetril** with the Preview 15 installer. Portable builds and [Link Grabber 1.0.1 for Preview 14](https://github.com/Aaromal-Kalvium/jetril-download-manager/releases/tag/link-grabber-v1.0.1) support clipboard import with **Ctrl+V**.
 
 ## Help build Jetril
 
@@ -53,7 +53,7 @@ $env:RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=/build -C link-arg=/PDBALTP
 $env:CARGO_PROFILE_RELEASE_DEBUG="0"
 $env:CARGO_PROFILE_RELEASE_LTO="off"
 $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16"
-cargo build --locked --release -p mdm-app
+cargo build --locked --release -p mdm-app -p mdm-ipc
 python tools/package-jetril.py target/release/misterdownloadmanager.exe ../Jetril-output
 ~~~
 
